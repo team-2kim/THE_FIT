@@ -1,4 +1,4 @@
-package com.theFit.member.controller;
+package com.theFit.domain.member.controller;
 
 import org.springframework.web.bind.annotation.RestController;
 

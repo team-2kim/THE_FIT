@@ -1,4 +1,4 @@
-package com.theFit.member.model;
+package com.theFit.domain.member.model.service;
 
 import org.springframework.stereotype.Service;
 
