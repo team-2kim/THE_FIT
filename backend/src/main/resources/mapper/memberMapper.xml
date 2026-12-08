@@ -5,4 +5,63 @@
 
 <mapper namespace="com.theFit.domain.member.model.dao.MemberDao">
 
+    <resultMap id="memberResultMap"
+               type="com.theFit.domain.member.model.dto.Member">
+
+        <id property="memberId" column="member_id"/>
+        <result property="email" column="email"/>
+        <result property="password" column="password"/>
+        <result property="name" column="name"/>
+        <result property="nickname" column="nickname"/>
+        <result property="phone" column="phone"/>
+        <result property="role" column="role"/>
+        <result property="status" column="status"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+
+    </resultMap>
+
+    <!-- 회원 등록 -->
+    <insert id="insertMember"
+            parameterType="com.theFit.domain.member.model.dto.Member"
+            useGeneratedKeys="true"
+            keyProperty="memberId"
+            keyColumn="member_id">
+
+        INSERT INTO members (
+        email,
+        password,
+        name,
+        nickname,
+        phone
+        )
+        VALUES (
+        #{email},
+        #{password},
+        #{name},
+        #{nickname},
+        #{phone}
+        )
+
+    </insert>
+
+    <!-- 이메일로 회원 조회 -->
+    <select id="findByEmail" resultMap="memberResultMap">
+
+        SELECT *
+        FROM members
+        WHERE email = #{email}
+
+    </select>
+
+    <!-- 회원 ID로 회원 조회 -->
+    <select id="findById" resultMap="memberResultMap">
+
+        SELECT *
+        FROM members
+        WHERE member_id = #{memberId}
+
+    </select>
+
 </mapper>
