@@ -1,0 +1,6 @@
+ALTER TABLE collected_products
+    ADD COLUMN description TEXT NULL,
+    ADD COLUMN fit VARCHAR(50) NULL,
+    ADD COLUMN length VARCHAR(50) NULL,
+    ADD COLUMN neckline VARCHAR(50) NULL,
+    ADD COLUMN material VARCHAR(255) NULL;
