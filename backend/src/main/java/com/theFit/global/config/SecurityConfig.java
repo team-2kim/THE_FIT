@@ -1,8 +1,11 @@
 package com.theFit.global.config;
 
+import com.theFit.domain.member.model.dao.MemberDao;
+import com.theFit.global.security.JwtTokenService;
+import com.theFit.global.security.AccessTokenStore;
+import com.theFit.global.security.JwtAuthenticationFilter;
 import com.theFit.global.exception.CommonErrorCode;
 import com.theFit.global.response.ApiResponse;
-
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -14,7 +17,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -31,8 +34,19 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            JsonMapper jsonMapper
+            JsonMapper jsonMapper,
+            JwtTokenService jwtTokenService,
+            AccessTokenStore accessTokenStore,
+            MemberDao memberDao
     ) throws Exception {
+
+        JwtAuthenticationFilter jwtAuthenticationFilter =
+                new JwtAuthenticationFilter(
+                        jwtTokenService,
+                        accessTokenStore,
+                        memberDao,
+                        jsonMapper
+                );
 
         http
                 // CSRF 보호 비활성화
@@ -133,6 +147,11 @@ public class SecurityConfig {
                                 }
                         )
                 );
+
+        http.addFilterBefore(
+                jwtAuthenticationFilter,
+                UsernamePasswordAuthenticationFilter.class
+        );
 
         return http.build();
     }
