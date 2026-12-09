@@ -14,8 +14,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
-
 @Service
 @RequiredArgsConstructor
 public class MemberServiceImpl implements MemberService {
@@ -28,9 +26,7 @@ public class MemberServiceImpl implements MemberService {
     public MemberResponse signup(SignupRequest request) {
 
         // 1. 이메일 정규화
-        String email = request.email()
-                .trim()
-                .toLowerCase(Locale.ROOT);
+        String email = request.email();
 
         // 2. 이메일 중복 확인
         if (memberDao.findByEmail(email) != null) {

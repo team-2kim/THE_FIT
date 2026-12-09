@@ -98,4 +98,44 @@ class SignupRequestTest {
 
         assertFalse(validator.validate(request).isEmpty());
     }
+
+    @Test
+    void normalizeEmail() {
+        SignupRequest request = new SignupRequest(
+                "  FIT@example.com  ",
+                "Fit12345!",
+                "테스트회원",
+                null,
+                null
+        );
+
+        assertEquals("fit@example.com", request.email());
+        assertTrue(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void nullEmail() {
+        SignupRequest request = new SignupRequest(
+                null,
+                "Fit12345!",
+                "테스트회원",
+                null,
+                null
+        );
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void blankEmail() {
+        SignupRequest request = new SignupRequest(
+                "   ",
+                "Fit12345!",
+                "테스트회원",
+                null,
+                null
+        );
+
+        assertFalse(validator.validate(request).isEmpty());
+    }
 }
