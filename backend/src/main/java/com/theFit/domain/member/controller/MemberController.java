@@ -15,6 +15,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.Authentication;
+
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -55,5 +58,16 @@ public class MemberController {
         return ResponseEntity.ok(
                 ApiResponse.success(memberService.login(request))
         );
+    }
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+            Authentication authentication
+    ) {
+        String tokenId = (String) authentication.getDetails();
+
+        memberService.logout(tokenId);
+
+        return ResponseEntity.ok(ApiResponse.ok());
     }
 }

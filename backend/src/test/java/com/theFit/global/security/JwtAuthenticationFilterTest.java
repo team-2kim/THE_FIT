@@ -1,26 +1,22 @@
 package com.theFit.global.security;
+
 import java.util.Objects;
 
 import com.theFit.domain.member.model.dao.MemberDao;
 import com.theFit.domain.member.model.dto.Member;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
-
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
-
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -373,5 +369,87 @@ class JwtAuthenticationFilterTest {
                     )
             );
         }
+    }
+
+    @Test
+    @DisplayName("정상 JWT로 로그아웃 성공")
+    void logoutSuccess() throws Exception {
+
+        Jwt token = createToken();
+
+        registerActiveToken(token);
+
+        when(memberDao.findById(MEMBER_ID))
+                .thenReturn(createMember("ACTIVE", "USER"));
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                bearer(token)
+                        ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").doesNotExist())
+                .andExpect(jsonPath("$.error").doesNotExist());
+
+        verify(accessTokenStore).delete(token.getId());
+    }
+
+    @Test
+    @DisplayName("토큰 없이 로그아웃 요청 시 401")
+    void logoutWithoutToken() throws Exception {
+
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code")
+                        .value("UNAUTHORIZED"));
+
+        verifyNoInteractions(accessTokenStore);
+    }
+
+    @Test
+    @DisplayName("이미 무효화된 토큰으로 로그아웃 요청 시 401")
+    void logoutWithInvalidatedToken() throws Exception {
+
+        Jwt token = createToken();
+
+        when(accessTokenStore.isActive(
+                token.getId(), MEMBER_ID
+        )).thenReturn(false);
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                bearer(token)
+                        ))
+                .andExpect(status().isUnauthorized());
+
+        verify(accessTokenStore, never()).delete(anyString());
+    }
+
+    @Test
+    @DisplayName("Redis 삭제 실패 시 500 응답")
+    void logoutWithRedisFailure() throws Exception {
+
+        Jwt token = createToken();
+
+        registerActiveToken(token);
+
+        when(memberDao.findById(MEMBER_ID))
+                .thenReturn(createMember("ACTIVE", "USER"));
+
+        doThrow(new IllegalStateException("Redis unavailable"))
+                .when(accessTokenStore)
+                .delete(token.getId());
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                bearer(token)
+                        ))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code")
+                        .value("INTERNAL_SERVER_ERROR"));
     }
 }

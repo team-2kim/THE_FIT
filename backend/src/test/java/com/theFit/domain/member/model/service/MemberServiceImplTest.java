@@ -412,4 +412,31 @@ class MemberServiceImplTest {
                 .expiresAt(now.plusSeconds(1800))
                 .build();
     }
+
+    @Test
+    @DisplayName("로그아웃 성공 - Redis 활성 토큰 삭제")
+    void logoutSuccess() {
+
+        String tokenId = "test-token-id";
+
+        memberService.logout(tokenId);
+
+        verify(accessTokenStore).delete(tokenId);
+    }
+
+    @Test
+    @DisplayName("Redis 장애 발생 시 로그아웃 실패")
+    void logoutWithRedisFailure() {
+
+        String tokenId = "test-token-id";
+
+        doThrow(new IllegalStateException("Redis unavailable"))
+                .when(accessTokenStore)
+                .delete(tokenId);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> memberService.logout(tokenId)
+        );
+    }
 }

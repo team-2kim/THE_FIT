@@ -157,4 +157,9 @@ public class MemberServiceImpl implements MemberService {
                 MemberResponse.from(member)
         );
     }
+
+    @Override
+    public void logout(String tokenId) {
+        accessTokenStore.delete(tokenId);
+    }
 }

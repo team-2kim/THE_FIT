@@ -12,4 +12,6 @@ public interface MemberService {
     );
 
     LoginResponse login(LoginRequest request);
+
+    void logout(String tokenId);
 }
