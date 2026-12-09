@@ -1,5 +1,7 @@
 package com.theFit.domain.member.controller;
 
+import com.theFit.domain.member.model.dto.EmailAvailabilityRequest;
+import com.theFit.domain.member.model.dto.EmailAvailabilityResponse;
 import com.theFit.domain.member.model.dto.MemberResponse;
 import com.theFit.domain.member.model.dto.SignupRequest;
 import com.theFit.domain.member.model.service.MemberService;
@@ -28,5 +30,19 @@ public class MemberController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ApiResponse.success(response));
+    }
+
+    @GetMapping("/email-availability")
+    public ResponseEntity<ApiResponse<EmailAvailabilityResponse>>
+    checkEmailAvailability(
+            @Valid @ModelAttribute EmailAvailabilityRequest request
+    ) {
+
+        EmailAvailabilityResponse response =
+                memberService.checkEmailAvailability(request);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(response)
+        );
     }
 }

@@ -3,6 +3,8 @@ package com.theFit.domain.member.controller;
 import com.theFit.domain.member.exception.MemberErrorCode;
 import com.theFit.domain.member.model.dto.MemberResponse;
 import com.theFit.domain.member.model.dto.SignupRequest;
+import com.theFit.domain.member.model.dto.EmailAvailabilityRequest;
+import com.theFit.domain.member.model.dto.EmailAvailabilityResponse;
 import com.theFit.domain.member.model.service.MemberService;
 import com.theFit.global.exception.BusinessException;
 
@@ -203,5 +205,124 @@ class MemberControllerTest {
         signup(VALID_REQUEST)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.password").doesNotExist());
+    }
+
+    private static final String EMAIL_AVAILABILITY_URL =
+            "/api/auth/email-availability";
+
+    @Test
+    @DisplayName("미가입 이메일 조회 시 HTTP 200 및 true 반환")
+    void availableEmail() throws Exception {
+
+        when(memberService.checkEmailAvailability(
+                any(EmailAvailabilityRequest.class)))
+                .thenReturn(new EmailAvailabilityResponse(true));
+
+        mockMvc.perform(get(EMAIL_AVAILABILITY_URL)
+                        .param("email", "fit@example.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.available").value(true))
+                .andExpect(jsonPath("$.data.memberId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.email").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.password").doesNotHaveJsonPath());
+    }
+
+    @Test
+    @DisplayName("가입된 이메일 조회 시 HTTP 200 및 false 반환")
+    void registeredEmail() throws Exception {
+
+        when(memberService.checkEmailAvailability(
+                any(EmailAvailabilityRequest.class)))
+                .thenReturn(new EmailAvailabilityResponse(false));
+
+        mockMvc.perform(get(EMAIL_AVAILABILITY_URL)
+                        .param("email", "fit@example.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.available").value(false));
+    }
+
+    @Test
+    @DisplayName("이메일 파라미터 누락 시 HTTP 400 반환")
+    void missingEmailParameter() throws Exception {
+
+        mockMvc.perform(get(EMAIL_AVAILABILITY_URL))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+
+        verifyNoInteractions(memberService);
+    }
+
+    @Test
+    @DisplayName("빈 이메일 입력 시 HTTP 400 반환")
+    void emptyEmailParameter() throws Exception {
+
+        mockMvc.perform(get(EMAIL_AVAILABILITY_URL)
+                        .param("email", ""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+
+        verifyNoInteractions(memberService);
+    }
+
+    @Test
+    @DisplayName("잘못된 이메일 형식 조회 시 HTTP 400 반환")
+    void invalidEmailAvailability() throws Exception {
+
+        mockMvc.perform(get(EMAIL_AVAILABILITY_URL)
+                        .param("email", "invalid-email"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+
+        verifyNoInteractions(memberService);
+    }
+
+    @Test
+    @DisplayName("최대 길이를 초과한 이메일 조회 거절")
+    void longEmailAvailability() throws Exception {
+
+        mockMvc.perform(get(EMAIL_AVAILABILITY_URL)
+                        .param("email",
+                                "a".repeat(256) + "@example.com"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+
+        verifyNoInteractions(memberService);
+    }
+
+    @Test
+    @DisplayName("정규화한 이메일을 Service에 전달")
+    void normalizeAvailabilityEmail() throws Exception {
+
+        when(memberService.checkEmailAvailability(
+                any(EmailAvailabilityRequest.class)))
+                .thenReturn(new EmailAvailabilityResponse(true));
+
+        mockMvc.perform(get(EMAIL_AVAILABILITY_URL)
+                        .param("email", "  FIT@example.com  "))
+                .andExpect(status().isOk());
+
+        verify(memberService).checkEmailAvailability(
+                argThat(request ->
+                        "fit@example.com".equals(request.email())
+                )
+        );
+    }
+
+    @Test
+    @DisplayName("이메일 조회 중 서버 오류 발생 시 HTTP 500 반환")
+    void emailAvailabilityServerError() throws Exception {
+
+        when(memberService.checkEmailAvailability(
+                any(EmailAvailabilityRequest.class)))
+                .thenThrow(new RuntimeException("DB 조회 오류"));
+
+        mockMvc.perform(get(EMAIL_AVAILABILITY_URL)
+                        .param("email", "fit@example.com"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code")
+                        .value("INTERNAL_SERVER_ERROR"));
     }
 }

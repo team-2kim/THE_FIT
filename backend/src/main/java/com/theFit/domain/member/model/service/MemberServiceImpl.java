@@ -2,11 +2,11 @@ package com.theFit.domain.member.model.service;
 
 import com.theFit.domain.member.exception.MemberErrorCode;
 import com.theFit.domain.member.model.dao.MemberDao;
-import com.theFit.domain.member.model.dto.Member;
-import com.theFit.domain.member.model.dto.MemberResponse;
-import com.theFit.domain.member.model.dto.SignupRequest;
+import com.theFit.domain.member.model.dto.*;
 import com.theFit.global.exception.BusinessException;
 import com.theFit.global.exception.CommonErrorCode;
+import com.theFit.domain.member.model.dto.EmailAvailabilityRequest;
+import com.theFit.domain.member.model.dto.EmailAvailabilityResponse;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -84,5 +84,16 @@ public class MemberServiceImpl implements MemberService {
 
         // 6. 응답 DTO 변환
         return MemberResponse.from(savedMember);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public EmailAvailabilityResponse checkEmailAvailability(
+            EmailAvailabilityRequest request
+    ) {
+        boolean available =
+                memberDao.findByEmail(request.email()) == null;
+
+        return new EmailAvailabilityResponse(available);
     }
 }
