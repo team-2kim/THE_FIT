@@ -6,6 +6,9 @@ import com.theFit.domain.member.model.dto.SignupRequest;
 import com.theFit.domain.member.model.dto.EmailAvailabilityRequest;
 import com.theFit.domain.member.model.dto.EmailAvailabilityResponse;
 import com.theFit.domain.member.model.service.MemberService;
+import com.theFit.domain.member.model.dto.LoginRequest;
+import com.theFit.domain.member.model.dto.LoginResponse;
+
 import com.theFit.global.exception.BusinessException;
 
 import org.junit.jupiter.api.DisplayName;
@@ -324,5 +327,137 @@ class MemberControllerTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code")
                         .value("INTERNAL_SERVER_ERROR"));
+    }
+
+    @Test
+    @DisplayName("로그인 API 성공 - 200 OK")
+    void loginSuccess() throws Exception {
+
+        MemberResponse member = new MemberResponse(
+                34L,
+                "test@example.com",
+                "테스트회원",
+                "홍길동",
+                null,
+                "USER",
+                "ACTIVE"
+        );
+
+        LoginResponse response = new LoginResponse(
+                "test-access-token",
+                "Bearer",
+                1800L,
+                member
+        );
+
+        when(memberService.login(any(LoginRequest.class)))
+                .thenReturn(response);
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "email": "test@example.com",
+                                "password": "password123"
+                            }
+                            """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.accessToken")
+                        .value("test-access-token"))
+                .andExpect(jsonPath("$.data.tokenType")
+                        .value("Bearer"))
+                .andExpect(jsonPath("$.data.expiresIn")
+                        .value(1800))
+                .andExpect(jsonPath("$.data.member.memberId")
+                        .value(34))
+                .andExpect(jsonPath("$.data.member.password")
+                        .doesNotExist());
+    }
+
+    @Test
+    @DisplayName("로그인 인증 실패 - 401 Unauthorized")
+    void loginFailure() throws Exception {
+
+        when(memberService.login(any(LoginRequest.class)))
+                .thenThrow(new BusinessException(
+                        MemberErrorCode.INVALID_CREDENTIALS
+                ));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "email": "test@example.com",
+                                "password": "wrongPassword"
+                            }
+                            """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code")
+                        .value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    @DisplayName("잘못된 이메일 형식 - 400 Bad Request")
+    void loginWithInvalidEmail() throws Exception {
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "email": "invalid-email",
+                                "password": "password123"
+                            }
+                            """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code")
+                        .value("INVALID_INPUT"));
+
+        verifyNoInteractions(memberService);
+    }
+
+    @Test
+    @DisplayName("비밀번호 누락 - 400 Bad Request")
+    void loginWithoutPassword() throws Exception {
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "email": "test@example.com"
+                            }
+                            """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code")
+                        .value("INVALID_INPUT"));
+
+        verifyNoInteractions(memberService);
+    }
+
+    @Test
+    @DisplayName("서버 내부 오류 - 500 Internal Server Error")
+    void loginWithServerError() throws Exception {
+
+        when(memberService.login(any(LoginRequest.class)))
+                .thenThrow(
+                        new IllegalStateException("Redis unavailable")
+                );
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                            {
+                                "email": "test@example.com",
+                                "password": "password123"
+                            }
+                            """))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code")
+                        .value("INTERNAL_SERVER_ERROR"))
+                .andExpect(jsonPath("$.data").doesNotExist());
     }
 }

@@ -1,9 +1,7 @@
 package com.theFit.domain.member.model.service;
 
-import com.theFit.domain.member.model.dto.EmailAvailabilityRequest;
-import com.theFit.domain.member.model.dto.EmailAvailabilityResponse;
-import com.theFit.domain.member.model.dto.MemberResponse;
-import com.theFit.domain.member.model.dto.SignupRequest;
+import com.theFit.domain.member.model.dto.*;
+import jakarta.validation.Valid;
 
 public interface MemberService {
 
@@ -12,4 +10,6 @@ public interface MemberService {
     EmailAvailabilityResponse checkEmailAvailability(
             EmailAvailabilityRequest request
     );
+
+    LoginResponse login(LoginRequest request);
 }

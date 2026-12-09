@@ -7,7 +7,12 @@ import com.theFit.domain.member.model.dto.MemberResponse;
 import com.theFit.domain.member.model.dto.SignupRequest;
 import com.theFit.domain.member.model.dto.EmailAvailabilityRequest;
 import com.theFit.domain.member.model.dto.EmailAvailabilityResponse;
+import com.theFit.domain.member.model.dto.LoginRequest;
+import com.theFit.domain.member.model.dto.LoginResponse;
+
 import com.theFit.global.exception.BusinessException;
+import com.theFit.global.security.JwtTokenService;
+import com.theFit.global.security.AccessTokenStore;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +20,10 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.junit.jupiter.api.DisplayName;
+import org.springframework.security.oauth2.jwt.Jwt;
+
+import java.time.Instant;
+
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -24,16 +33,24 @@ class MemberServiceImplTest {
 
     private MemberDao memberDao;
     private PasswordEncoder passwordEncoder;
-    private MemberService memberService;
+    private MemberServiceImpl memberService;
+
+    private JwtTokenService jwtTokenService;
+    private AccessTokenStore accessTokenStore;
 
     @BeforeEach
     void setUp() {
         memberDao = mock(MemberDao.class);
         passwordEncoder = new BCryptPasswordEncoder();
 
+        jwtTokenService = mock(JwtTokenService.class);
+        accessTokenStore = mock(AccessTokenStore.class);
+
         memberService = new MemberServiceImpl(
                 memberDao,
-                passwordEncoder
+                passwordEncoder,
+                jwtTokenService,
+                accessTokenStore
         );
     }
 
@@ -222,5 +239,177 @@ class MemberServiceImplTest {
                 IllegalStateException.class,
                 () -> memberService.checkEmailAvailability(request)
         );
+    }
+
+    @Test
+    @DisplayName("정상 로그인 성공")
+    void loginSuccess() {
+        Member member = createLoginMember("ACTIVE");
+
+        when(memberDao.findByEmail("test@example.com"))
+                .thenReturn(member);
+
+        Jwt token = createLoginToken();
+
+        when(jwtTokenService.issueAccessToken(34L))
+                .thenReturn(token);
+
+        when(jwtTokenService.getExpiresIn())
+                .thenReturn(1800L);
+
+        LoginResponse response = memberService.login(
+                new LoginRequest(
+                        "test@example.com", "password123"
+                )
+        );
+
+        assertEquals("test-access-token", response.accessToken());
+        assertEquals("Bearer", response.tokenType());
+        assertEquals(1800L, response.expiresIn());
+        assertEquals(34L, response.member().memberId());
+
+        verify(accessTokenStore).save(
+                token.getId(),
+                34L,
+                token.getExpiresAt()
+        );
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 이메일 로그인 실패")
+    void loginWithUnknownEmail() {
+        when(memberDao.findByEmail("test@example.com"))
+                .thenReturn(null);
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> memberService.login(
+                        new LoginRequest(
+                                "test@example.com",
+                                "password123"
+                        )
+                )
+        );
+
+        assertEquals(
+                MemberErrorCode.INVALID_CREDENTIALS,
+                exception.getErrorCode()
+        );
+
+        verifyNoInteractions(jwtTokenService, accessTokenStore);
+    }
+
+    @Test
+    @DisplayName("잘못된 비밀번호 로그인 실패")
+    void loginWithWrongPassword() {
+        Member member = createLoginMember("ACTIVE");
+
+        when(memberDao.findByEmail("test@example.com"))
+                .thenReturn(member);
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> memberService.login(
+                        new LoginRequest(
+                                "test@example.com",
+                                "wrongPassword"
+                        )
+                )
+        );
+
+        assertEquals(
+                MemberErrorCode.INVALID_CREDENTIALS,
+                exception.getErrorCode()
+        );
+
+        verifyNoInteractions(jwtTokenService, accessTokenStore);
+    }
+
+    @Test
+    @DisplayName("탈퇴 회원 로그인 실패")
+    void loginWithWithdrawnMember() {
+        Member member = createLoginMember("WITHDRAWN");
+
+        when(memberDao.findByEmail("test@example.com"))
+                .thenReturn(member);
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> memberService.login(
+                        new LoginRequest(
+                                "test@example.com",
+                                "password123"
+                        )
+                )
+        );
+
+        assertEquals(
+                MemberErrorCode.INVALID_CREDENTIALS,
+                exception.getErrorCode()
+        );
+
+        verifyNoInteractions(jwtTokenService, accessTokenStore);
+    }
+
+    @Test
+    @DisplayName("Redis 토큰 등록 실패 시 로그인 실패")
+    void loginWithRedisFailure() {
+        Member member = createLoginMember("ACTIVE");
+        Jwt token = createLoginToken();
+
+        when(memberDao.findByEmail("test@example.com"))
+                .thenReturn(member);
+
+        when(jwtTokenService.issueAccessToken(34L))
+                .thenReturn(token);
+
+        doThrow(new IllegalStateException("Redis unavailable"))
+                .when(accessTokenStore)
+                .save(
+                        token.getId(),
+                        34L,
+                        token.getExpiresAt()
+                );
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> memberService.login(
+                        new LoginRequest(
+                                "test@example.com",
+                                "password123"
+                        )
+                )
+        );
+    }
+
+    // 로그인 테스트용 회원 객체
+    private Member createLoginMember(String status) {
+        Member member = new Member();
+
+        member.setMemberId(34L);
+        member.setEmail("test@example.com");
+        member.setPassword(
+                passwordEncoder.encode("password123")
+        );
+        member.setNickname("테스트회원");
+        member.setName("홍길동");
+        member.setRole("USER");
+        member.setStatus(status);
+
+        return member;
+    }
+
+    // 로그인 테스트용 JWT 객체
+    private Jwt createLoginToken() {
+        Instant now = Instant.now();
+
+        return Jwt.withTokenValue("test-access-token")
+                .header("alg", "HS256")
+                .subject("34")
+                .claim("jti", "test-token-id")
+                .issuer("the-fit")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(1800))
+                .build();
     }
 }

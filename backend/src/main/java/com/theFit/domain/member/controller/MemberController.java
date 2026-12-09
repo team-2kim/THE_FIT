@@ -4,6 +4,8 @@ import com.theFit.domain.member.model.dto.EmailAvailabilityRequest;
 import com.theFit.domain.member.model.dto.EmailAvailabilityResponse;
 import com.theFit.domain.member.model.dto.MemberResponse;
 import com.theFit.domain.member.model.dto.SignupRequest;
+import com.theFit.domain.member.model.dto.LoginRequest;
+import com.theFit.domain.member.model.dto.LoginResponse;
 import com.theFit.domain.member.model.service.MemberService;
 import com.theFit.global.response.ApiResponse;
 
@@ -43,6 +45,15 @@ public class MemberController {
 
         return ResponseEntity.ok(
                 ApiResponse.success(response)
+        );
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<LoginResponse>> login(
+            @Valid @RequestBody LoginRequest request
+    ) {
+        return ResponseEntity.ok(
+                ApiResponse.success(memberService.login(request))
         );
     }
 }
