@@ -5,6 +5,7 @@ import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 
 import org.junit.jupiter.api.*;
+import org.apache.ibatis.reflection.SystemMetaObject;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,7 +39,7 @@ class ProductSearchRequestTest {
         assertEquals("new", request.sort());
         assertEquals(1, request.page());
         assertEquals(100, request.size());
-        assertEquals(0L, request.getOffset());
+        assertEquals(0L, request.offset());
         assertTrue(validator.validate(request).isEmpty());
     }
 
@@ -52,7 +53,7 @@ class ProductSearchRequestTest {
                         "new", 3, 20
                 );
 
-        assertEquals(40L, request.getOffset());
+        assertEquals(40L, request.offset());
     }
 
     @Test
@@ -119,7 +120,31 @@ class ProductSearchRequestTest {
 
         assertEquals(
                 "%50!%!_OFF!!%",
-                request.getSearchPattern()
+                request.searchPattern()
+        );
+    }
+
+    @Test
+    @DisplayName("MyBatis 내부 계산 프로퍼티 접근 검증")
+    void myBatisPropertyAccess() {
+
+        ProductSearchRequest request =
+                new ProductSearchRequest(
+                        "셔츠", null, null,
+                        "new", 2, 20
+                );
+
+        var metaObject =
+                SystemMetaObject.forObject(request);
+
+        assertEquals(
+                20L,
+                metaObject.getValue("offset")
+        );
+
+        assertEquals(
+                "%셔츠%",
+                metaObject.getValue("searchPattern")
         );
     }
 }
