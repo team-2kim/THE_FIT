@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.bodyprofile.model.dao.BodyProfileDao">
+
+    <resultMap id="bodyProfileResultMap"
+               type="com.theFit.domain.bodyprofile.model.dto.BodyProfile">
+
+        <id property="memberId" column="member_id"/>
+
+        <result property="surveyVersion" column="survey_version"/>
+        <result property="surveyAnswers" column="survey_answers"/>
+
+        <result property="bodyType" column="body_type"/>
+        <result property="bodyTags" column="body_tags"/>
+        <result property="typeScores" column="type_scores"/>
+
+        <result property="analysisText" column="analysis_text"/>
+        <result property="classificationVersion"
+                column="classification_version"/>
+        <result property="analysisStatus" column="analysis_status"/>
+
+        <result property="analysisRequestId"
+                column="analysis_request_id"/>
+        <result property="holdReason" column="hold_reason"/>
+        <result property="explanationSource"
+                column="explanation_source"/>
+        <result property="fallbackReason" column="fallback_reason"/>
+
+        <result property="analyzedAt" column="analyzed_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+
+    </resultMap>
+
+    <!-- 회원별 체형 프로필 조회 -->
+    <select id="findByMemberId"
+            resultMap="bodyProfileResultMap">
+
+        SELECT *
+        FROM body_profiles
+        WHERE member_id = #{memberId}
+
+    </select>
+
+    <!-- 체형 설문 최초 저장 및 수정 -->
+    <insert id="upsertBodyProfile"
+            parameterType="com.theFit.domain.bodyprofile.model.dto.BodyProfile">
+
+        INSERT INTO body_profiles (
+        member_id,
+        survey_version,
+        survey_answers,
+        analysis_status
+        )
+        VALUES (
+        #{memberId},
+        #{surveyVersion},
+        #{surveyAnswers},
+        'PENDING'
+        ) AS new_profile
+
+        ON DUPLICATE KEY UPDATE
+
+        survey_version = new_profile.survey_version,
+        survey_answers = new_profile.survey_answers,
+
+        body_type = NULL,
+        body_tags = NULL,
+        type_scores = NULL,
+        analysis_text = NULL,
+        classification_version = NULL,
+        analysis_status = 'PENDING',
+
+        analysis_request_id = NULL,
+        hold_reason = NULL,
+        explanation_source = NULL,
+        fallback_reason = NULL,
+
+        analyzed_at = NULL,
+        updated_at = CURRENT_TIMESTAMP
+
+    </insert>
+
+</mapper>
