@@ -53,18 +53,17 @@ public record ProductSearchRequest(
         }
     }
 
-    public long getOffset() {
+    public long offset() {
 
         return (long) (page - 1) * size;
     }
 
-    public String getSearchPattern() {
+    public String searchPattern() {
 
         if (q == null) {
             return null;
         }
 
-        // LIKE 와일드카드를 일반 문자로 처리
         return "%" + q
                 .replace("!", "!!")
                 .replace("%", "!%")
