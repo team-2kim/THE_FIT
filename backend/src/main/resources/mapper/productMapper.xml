@@ -122,4 +122,52 @@
 
     </select>
 
+    <!-- 상품 상세 조회 -->
+    <select id="findById"
+            resultMap="productResultMap">
+
+        SELECT
+        <include refid="productColumns"/>
+
+        <include refid="productJoins"/>
+
+        WHERE p.product_id = #{productId}
+        AND p.status = 'ON_SALE'
+
+    </select>
+
+    <resultMap id="productImageResultMap"
+               type="com.theFit.domain.product.model.dto.ProductImageResponse">
+
+        <constructor>
+
+            <idArg column="product_image_id"
+                   javaType="java.lang.Long"/>
+
+            <arg column="image_url"
+                 javaType="java.lang.String"/>
+
+            <arg column="display_order"
+                 javaType="java.lang.Integer"/>
+
+        </constructor>
+
+    </resultMap>
+
+    <!-- 상품 이미지 목록 조회 -->
+    <select id="findImagesByProductId"
+            resultMap="productImageResultMap">
+
+        SELECT product_image_id,
+        image_url,
+        display_order
+
+        FROM product_images
+
+        WHERE product_id = #{productId}
+
+        ORDER BY display_order ASC
+
+    </select>
+
 </mapper>

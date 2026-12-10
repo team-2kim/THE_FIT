@@ -2,7 +2,9 @@ package com.theFit.domain.product.model.dao;
 
 import com.theFit.domain.product.model.dto.ProductResponse;
 import com.theFit.domain.product.model.dto.ProductSearchRequest;
+import com.theFit.domain.product.model.dto.ProductImageResponse;
 
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;
@@ -12,5 +14,13 @@ public interface ProductDao {
 
     List<ProductResponse> findProducts(
             ProductSearchRequest request
+    );
+
+    ProductResponse findById(
+            @Param("productId") Long productId
+    );
+
+    List<ProductImageResponse> findImagesByProductId(
+            @Param("productId") Long productId
     );
 }
