@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.product.model.dao.ProductDao">
+
+    <resultMap id="productResultMap"
+               type="com.theFit.domain.product.model.dto.ProductResponse">
+
+        <id property="productId" column="product_id"/>
+
+        <result property="categoryId" column="category_id"/>
+        <result property="styleId" column="style_id"/>
+
+        <result property="categoryName" column="category_name"/>
+        <result property="styleName" column="style_name"/>
+
+        <result property="productName" column="product_name"/>
+        <result property="price" column="price"/>
+        <result property="description" column="description"/>
+        <result property="imageUrl" column="image_url"/>
+
+        <result property="fit" column="fit"/>
+        <result property="length" column="length"/>
+        <result property="neckline" column="neckline"/>
+        <result property="material" column="material"/>
+
+        <result property="stockQuantity" column="stock_quantity"/>
+        <result property="status" column="status"/>
+
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+
+    </resultMap>
+
+    <!-- 상품 공통 조회 컬럼 -->
+    <sql id="productColumns">
+
+        p.product_id,
+        p.category_id,
+        p.style_id,
+        c.category_name,
+        s.style_name,
+        p.product_name,
+        p.price,
+        p.description,
+        pi.image_url,
+        p.fit,
+        p.length,
+        p.neckline,
+        p.material,
+        p.stock_quantity,
+        p.status,
+        p.created_at,
+        p.updated_at
+
+    </sql>
+
+    <!-- 상품 공통 JOIN -->
+    <sql id="productJoins">
+
+        FROM products p
+
+        JOIN categories c
+        ON p.category_id = c.category_id
+
+        JOIN styles s
+        ON p.style_id = s.style_id
+
+        LEFT JOIN product_images pi
+        ON p.product_id = pi.product_id
+        AND pi.display_order = 0
+
+    </sql>
+
+    <!-- 상품 목록 및 검색 -->
+    <select id="findProducts"
+            resultMap="productResultMap">
+
+        SELECT
+        <include refid="productColumns"/>
+
+        <include refid="productJoins"/>
+
+        WHERE p.status = 'ON_SALE'
+
+        <if test="q != null">
+            AND p.product_name LIKE #{searchPattern} ESCAPE '!'
+        </if>
+
+        <if test="categoryId != null">
+            AND (
+            p.category_id = #{categoryId}
+            OR c.parent_category_id = #{categoryId}
+            )
+        </if>
+
+        <if test="styleId != null">
+            AND p.style_id = #{styleId}
+        </if>
+
+        <choose>
+
+            <when test="sort == 'low'">
+                ORDER BY p.price ASC, p.product_id DESC
+            </when>
+
+            <when test="sort == 'high'">
+                ORDER BY p.price DESC, p.product_id DESC
+            </when>
+
+            <otherwise>
+                ORDER BY p.created_at DESC,
+                p.product_id DESC
+            </otherwise>
+
+        </choose>
+
+        LIMIT #{size}
+        OFFSET #{offset}
+
+    </select>
+
+</mapper>
