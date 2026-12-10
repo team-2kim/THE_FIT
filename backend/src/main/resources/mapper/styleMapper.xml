@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.style.model.dao.StyleDao">
+
+    <resultMap id="styleResultMap"
+               type="com.theFit.domain.style.model.dto.StyleResponse">
+
+        <constructor>
+            <idArg column="style_id"
+                   javaType="java.lang.Long"/>
+
+            <arg column="style_name"
+                 javaType="java.lang.String"/>
+
+            <arg column="style_code"
+                 javaType="java.lang.String"/>
+        </constructor>
+
+    </resultMap>
+
+    <!-- 전체 스타일 조회 -->
+    <select id="findAll"
+            resultMap="styleResultMap">
+
+        SELECT style_id,
+        style_name,
+        style_code
+
+        FROM styles
+
+        ORDER BY style_id
+
+    </select>
+
+</mapper>
