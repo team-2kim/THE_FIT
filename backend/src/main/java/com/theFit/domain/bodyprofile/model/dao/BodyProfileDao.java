@@ -15,4 +15,19 @@ public interface BodyProfileDao {
 
     // 최초 저장 또는 기존 설문 수정
     int upsertBodyProfile(BodyProfile profile);
+
+    // 분석 시작
+    int startAnalysis(
+            @Param("memberId") Long memberId,
+            @Param("requestId") String requestId
+    );
+
+    // 분석 완료
+    int completeAnalysis(BodyProfile profile);
+
+    // 분석 실패
+    int failAnalysis(
+            @Param("memberId") Long memberId,
+            @Param("requestId") String requestId
+    );
 }

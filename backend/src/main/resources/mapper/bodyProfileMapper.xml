@@ -84,4 +84,70 @@
 
     </insert>
 
+    <!-- AI 분석 시작 -->
+    <update id="startAnalysis">
+
+        UPDATE body_profiles
+        SET analysis_status = 'PROCESSING',
+        analysis_request_id = #{requestId},
+        body_type = NULL,
+        body_tags = NULL,
+        type_scores = NULL,
+        analysis_text = NULL,
+        classification_version = NULL,
+        hold_reason = NULL,
+        explanation_source = NULL,
+        fallback_reason = NULL,
+        analyzed_at = NULL,
+        updated_at = CURRENT_TIMESTAMP
+
+        WHERE member_id = #{memberId}
+        AND (
+        analysis_status IN ('PENDING', 'FAILED')
+        OR (
+        analysis_status = 'PROCESSING'
+        AND updated_at &lt; DATE_SUB(
+        CURRENT_TIMESTAMP, INTERVAL 60 SECOND
+        )
+        )
+        )
+
+    </update>
+
+    <!-- AI 분석 완료 -->
+    <update id="completeAnalysis"
+            parameterType="com.theFit.domain.bodyprofile.model.dto.BodyProfile">
+
+        UPDATE body_profiles
+        SET body_type = #{bodyType},
+        body_tags = #{bodyTags},
+        type_scores = #{typeScores},
+        analysis_text = #{analysisText},
+        classification_version = #{classificationVersion},
+        hold_reason = #{holdReason},
+        explanation_source = #{explanationSource},
+        fallback_reason = #{fallbackReason},
+        analysis_status = 'COMPLETED',
+        analyzed_at = CURRENT_TIMESTAMP,
+        updated_at = CURRENT_TIMESTAMP
+
+        WHERE member_id = #{memberId}
+        AND analysis_request_id = #{analysisRequestId}
+        AND analysis_status = 'PROCESSING'
+
+    </update>
+
+    <!-- AI 분석 실패 -->
+    <update id="failAnalysis">
+
+        UPDATE body_profiles
+        SET analysis_status = 'FAILED',
+        updated_at = CURRENT_TIMESTAMP
+
+        WHERE member_id = #{memberId}
+        AND analysis_request_id = #{requestId}
+        AND analysis_status = 'PROCESSING'
+
+    </update>
+
 </mapper>

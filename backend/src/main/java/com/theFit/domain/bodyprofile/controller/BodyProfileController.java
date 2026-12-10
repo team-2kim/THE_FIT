@@ -3,6 +3,7 @@ package com.theFit.domain.bodyprofile.controller;
 import com.theFit.domain.bodyprofile.model.dto.BodyProfileRequest;
 import com.theFit.domain.bodyprofile.model.dto.BodyProfileResponse;
 import com.theFit.domain.bodyprofile.model.service.BodyProfileService;
+import com.theFit.domain.bodyprofile.model.service.BodyAnalysisService;
 import com.theFit.global.response.ApiResponse;
 
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 public class BodyProfileController {
 
     private final BodyProfileService bodyProfileService;
+    private final BodyAnalysisService bodyAnalysisService;
 
     // 체형 프로필 조회
     @GetMapping
@@ -45,6 +47,19 @@ public class BodyProfileController {
                         bodyProfileService.saveBodyProfile(
                                 memberId, request
                         )
+                )
+        );
+    }
+
+    // AI 체형 분석 요청
+    @PostMapping("/analysis")
+    public ResponseEntity<ApiResponse<BodyProfileResponse>> analyze(
+            @AuthenticationPrincipal Long memberId
+    ) {
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        bodyAnalysisService.analyze(memberId)
                 )
         );
     }

@@ -4,6 +4,8 @@ import com.theFit.domain.bodyprofile.model.dto.*;
 import com.theFit.domain.bodyprofile.model.service.BodyProfileService;
 import com.theFit.domain.member.model.dao.MemberDao;
 import com.theFit.domain.member.model.dto.Member;
+import com.theFit.domain.bodyprofile.model.service.BodyAnalysisService;
+import com.theFit.domain.bodyprofile.exception.BodyProfileErrorCode;
 
 import com.theFit.global.exception.BusinessException;
 import com.theFit.global.exception.CommonErrorCode;
@@ -47,6 +49,9 @@ class BodyProfileControllerTest {
 
     @MockitoBean
     private AccessTokenStore accessTokenStore;
+
+    @MockitoBean
+    private BodyAnalysisService bodyAnalysisService;
 
     private static final String URL =
             "/api/members/me/body-profile";
@@ -227,5 +232,80 @@ class BodyProfileControllerTest {
 
     private String bearer(Jwt jwt) {
         return "Bearer " + jwt.getTokenValue();
+    }
+
+    @Test
+    @DisplayName("AI 체형 분석 요청 성공")
+    void analyzeSuccess() throws Exception {
+
+        Jwt jwt = createToken();
+
+        BodyProfile profile = new BodyProfile();
+
+        profile.setMemberId(34L);
+        profile.setSurveyVersion(1);
+        profile.setSurveyAnswers(
+                jsonMapper.readTree(VALID_REQUEST)
+                        .get("surveyAnswers")
+                        .toString()
+        );
+
+        profile.setBodyType("WAVE");
+        profile.setAnalysisStatus("COMPLETED");
+        profile.setClassificationVersion("BODY_RULE_V1");
+
+        when(bodyAnalysisService.analyze(34L))
+                .thenReturn(
+                        BodyProfileResponse.from(
+                                profile, jsonMapper
+                        )
+                );
+
+        mockMvc.perform(post(URL + "/analysis")
+                        .header(
+                                "Authorization",
+                                bearer(jwt)
+                        ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success")
+                        .value(true))
+                .andExpect(jsonPath("$.data.bodyType")
+                        .value("WAVE"))
+                .andExpect(jsonPath("$.data.analysisStatus")
+                        .value("COMPLETED"));
+
+        verify(bodyAnalysisService).analyze(34L);
+    }
+
+    @Test
+    @DisplayName("미인증 AI 분석 요청 거절")
+    void analyzeWithoutAuthentication() throws Exception {
+
+        mockMvc.perform(post(URL + "/analysis"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(bodyAnalysisService);
+    }
+
+    @Test
+    @DisplayName("AI 서버 연결 실패 시 HTTP 503 반환")
+    void analyzeWithAiServerFailure() throws Exception {
+
+        Jwt jwt = createToken();
+
+        when(bodyAnalysisService.analyze(34L))
+                .thenThrow(new BusinessException(
+                        BodyProfileErrorCode.AI_SERVER_UNAVAILABLE
+                ));
+
+        mockMvc.perform(post(URL + "/analysis")
+                        .header(
+                                "Authorization",
+                                bearer(jwt)
+                        ))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code")
+                        .value("AI_SERVER_UNAVAILABLE"));
     }
 }
