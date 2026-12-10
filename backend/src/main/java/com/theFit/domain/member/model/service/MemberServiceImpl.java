@@ -108,19 +108,19 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public LoginResponse login(LoginRequest request) {
 
-        // 1. 이메일로 회원 조회
+        // 이메일로 회원 조회
         Member member = memberDao.findByEmail(
                 request.email()
         );
 
-        // 2. 존재하지 않는 회원
+        // 존재하지 않는 회원
         if (member == null) {
             throw new BusinessException(
                     MemberErrorCode.INVALID_CREDENTIALS
             );
         }
 
-        // 3. 비밀번호 검증
+        // 비밀번호 검증
         if (!passwordEncoder.matches(
                 request.password(),
                 member.getPassword()
@@ -130,26 +130,26 @@ public class MemberServiceImpl implements MemberService {
             );
         }
 
-        // 4. 회원 상태 검증
+        // 회원 상태 검증
         if (!"ACTIVE".equals(member.getStatus())) {
             throw new BusinessException(
                     MemberErrorCode.INVALID_CREDENTIALS
             );
         }
 
-        // 5. JWT Access Token 발급
+        // JWT Access Token 발급
         Jwt token = jwtTokenService.issueAccessToken(
                 member.getMemberId()
         );
 
-        // 6. Redis에 활성 토큰 등록
+        // Redis에 활성 토큰 등록
         accessTokenStore.save(
                 token.getId(),
                 member.getMemberId(),
                 token.getExpiresAt()
         );
 
-        // 7. 로그인 응답 반환
+        // 로그인 응답 반환
         return new LoginResponse(
                 token.getTokenValue(),
                 "Bearer",
@@ -161,5 +161,140 @@ public class MemberServiceImpl implements MemberService {
     @Override
     public void logout(String tokenId) {
         accessTokenStore.delete(tokenId);
+    }
+
+    // STEP 31. 회원정보 조회
+    @Override
+    @Transactional(readOnly = true)
+    public MemberResponse getMyInfo(Long memberId) {
+        return MemberResponse.from(
+                findActiveMember(memberId)
+        );
+    }
+
+    // STEP 32. 회원정보 수정
+    @Override
+    @Transactional
+    public MemberResponse updateMyInfo(
+            Long memberId,
+            MemberUpdateRequest request
+    ) {
+        Member member = findActiveMember(memberId);
+
+        if (request.nickname() != null) {
+            member.setNickname(request.nickname());
+        }
+
+        if (request.name() != null) {
+            member.setName(request.name());
+        }
+
+        if (request.phone() != null) {
+            member.setPhone(request.phone());
+        }
+
+        memberDao.updateMember(member);
+
+        return MemberResponse.from(
+                findActiveMember(memberId)
+        );
+    }
+
+    // STEP 33. 비밀번호 변경
+    @Override
+    @Transactional
+    public void changePassword(
+            Long memberId,
+            PasswordChangeRequest request,
+            String tokenId
+    ) {
+        Member member = findActiveMember(memberId);
+
+        // 현재 비밀번호 확인
+        if (!passwordEncoder.matches(
+                request.currentPassword(),
+                member.getPassword()
+        )) {
+            throw new BusinessException(
+                    MemberErrorCode.INVALID_PASSWORD
+            );
+        }
+
+        // 기존 비밀번호와 동일한 비밀번호 사용 방지
+        if (passwordEncoder.matches(
+                request.newPassword(),
+                member.getPassword()
+        )) {
+            throw new BusinessException(
+                    MemberErrorCode.SAME_PASSWORD
+            );
+        }
+
+        String encodedPassword =
+                passwordEncoder.encode(request.newPassword());
+
+        int result = memberDao.updatePassword(
+                memberId,
+                member.getPassword(),
+                encodedPassword
+        );
+
+        if (result != 1) {
+            throw new BusinessException(
+                    CommonErrorCode.CONFLICT
+            );
+        }
+
+        // 현재 로그인 토큰 무효화
+        accessTokenStore.delete(tokenId);
+    }
+
+    // 회원 탈퇴
+    @Override
+    @Transactional
+    public void withdraw(
+            Long memberId,
+            WithdrawRequest request,
+            String tokenId
+    ) {
+        Member member = findActiveMember(memberId);
+
+        if (!passwordEncoder.matches(
+                request.password(),
+                member.getPassword()
+        )) {
+            throw new BusinessException(
+                    MemberErrorCode.INVALID_PASSWORD
+            );
+        }
+
+        int result = memberDao.withdrawMember(
+                memberId,
+                member.getPassword()
+        );
+
+        if (result != 1) {
+            throw new BusinessException(
+                    CommonErrorCode.CONFLICT
+            );
+        }
+
+        // 현재 로그인 토큰 삭제
+        accessTokenStore.delete(tokenId);
+    }
+
+    // 활성 회원 조회 공통 메서드
+    private Member findActiveMember(Long memberId) {
+
+        Member member = memberDao.findById(memberId);
+
+        if (member == null
+                || !"ACTIVE".equals(member.getStatus())) {
+            throw new BusinessException(
+                    CommonErrorCode.UNAUTHORIZED
+            );
+        }
+
+        return member;
     }
 }

@@ -14,4 +14,23 @@ public interface MemberService {
     LoginResponse login(LoginRequest request);
 
     void logout(String tokenId);
+
+    MemberResponse getMyInfo(Long memberId);
+
+    MemberResponse updateMyInfo(
+            Long memberId,
+            MemberUpdateRequest request
+    );
+
+    void changePassword(
+            Long memberId,
+            PasswordChangeRequest request,
+            String tokenId
+    );
+
+    void withdraw(
+            Long memberId,
+            WithdrawRequest request,
+            String tokenId
+    );
 }

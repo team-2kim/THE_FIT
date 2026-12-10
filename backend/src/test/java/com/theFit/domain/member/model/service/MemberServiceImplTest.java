@@ -9,7 +9,11 @@ import com.theFit.domain.member.model.dto.EmailAvailabilityRequest;
 import com.theFit.domain.member.model.dto.EmailAvailabilityResponse;
 import com.theFit.domain.member.model.dto.LoginRequest;
 import com.theFit.domain.member.model.dto.LoginResponse;
+import com.theFit.domain.member.model.dto.MemberUpdateRequest;
+import com.theFit.domain.member.model.dto.PasswordChangeRequest;
+import com.theFit.domain.member.model.dto.WithdrawRequest;
 
+import com.theFit.global.exception.CommonErrorCode;
 import com.theFit.global.exception.BusinessException;
 import com.theFit.global.security.JwtTokenService;
 import com.theFit.global.security.AccessTokenStore;
@@ -438,5 +442,226 @@ class MemberServiceImplTest {
                 IllegalStateException.class,
                 () -> memberService.logout(tokenId)
         );
+    }
+
+    @Test
+    @DisplayName("본인 회원정보 조회 성공")
+    void getMyInfoSuccess() {
+
+        Member member = createLoginMember("ACTIVE");
+
+        when(memberDao.findById(34L))
+                .thenReturn(member);
+
+        MemberResponse response =
+                memberService.getMyInfo(34L);
+
+        assertEquals(34L, response.memberId());
+        assertEquals("test@example.com", response.email());
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 회원 조회 실패")
+    void getMyInfoWithUnknownMember() {
+
+        when(memberDao.findById(34L))
+                .thenReturn(null);
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> memberService.getMyInfo(34L)
+        );
+
+        assertEquals(
+                CommonErrorCode.UNAUTHORIZED,
+                exception.getErrorCode()
+        );
+    }
+
+    @Test
+    @DisplayName("탈퇴 회원정보 조회 실패")
+    void getMyInfoWithWithdrawnMember() {
+
+        when(memberDao.findById(34L))
+                .thenReturn(createLoginMember("WITHDRAWN"));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> memberService.getMyInfo(34L)
+        );
+
+        assertEquals(
+                CommonErrorCode.UNAUTHORIZED,
+                exception.getErrorCode()
+        );
+    }
+
+    @Test
+    @DisplayName("회원정보 부분 수정 성공")
+    void updateMyInfoSuccess() {
+
+        Member member = createLoginMember("ACTIVE");
+
+        when(memberDao.findById(34L))
+                .thenReturn(member);
+
+        when(memberDao.updateMember(member))
+                .thenReturn(1);
+
+        MemberResponse response = memberService.updateMyInfo(
+                34L,
+                new MemberUpdateRequest(
+                        "새닉네임", null, null
+                )
+        );
+
+        assertEquals("새닉네임", response.nickname());
+        assertEquals("홍길동", response.name());
+        assertEquals("test@example.com", response.email());
+
+        verify(memberDao).updateMember(member);
+    }
+
+    @Test
+    @DisplayName("비밀번호 변경 및 현재 토큰 무효화 성공")
+    void changePasswordSuccess() {
+
+        Member member = createLoginMember("ACTIVE");
+
+        when(memberDao.findById(34L))
+                .thenReturn(member);
+
+        when(memberDao.updatePassword(
+                eq(34L), eq(member.getPassword()), anyString()
+        )).thenReturn(1);
+
+        memberService.changePassword(
+                34L,
+                new PasswordChangeRequest(
+                        "password123",
+                        "newPassword123!"
+                ),
+                "test-token-id"
+        );
+
+        verify(memberDao).updatePassword(
+                eq(34L),
+                eq(member.getPassword()),
+                argThat(encoded -> passwordEncoder.matches(
+                        "newPassword123!", encoded
+                ))
+        );
+
+        verify(accessTokenStore).delete("test-token-id");
+    }
+
+    @Test
+    @DisplayName("현재 비밀번호 불일치 시 변경 실패")
+    void changePasswordWithWrongPassword() {
+
+        when(memberDao.findById(34L))
+                .thenReturn(createLoginMember("ACTIVE"));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> memberService.changePassword(
+                        34L,
+                        new PasswordChangeRequest(
+                                "wrongPassword",
+                                "newPassword123!"
+                        ),
+                        "test-token-id"
+                )
+        );
+
+        assertEquals(
+                MemberErrorCode.INVALID_PASSWORD,
+                exception.getErrorCode()
+        );
+
+        verify(memberDao, never()).updatePassword(
+                anyLong(), anyString(), anyString()
+        );
+
+        verifyNoInteractions(accessTokenStore);
+    }
+
+    @Test
+    @DisplayName("동일 비밀번호로 변경 실패")
+    void changePasswordWithSamePassword() {
+
+        when(memberDao.findById(34L))
+                .thenReturn(createLoginMember("ACTIVE"));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> memberService.changePassword(
+                        34L,
+                        new PasswordChangeRequest(
+                                "password123",
+                                "password123"
+                        ),
+                        "test-token-id"
+                )
+        );
+
+        assertEquals(
+                MemberErrorCode.SAME_PASSWORD,
+                exception.getErrorCode()
+        );
+    }
+
+    @Test
+    @DisplayName("회원 탈퇴 성공")
+    void withdrawSuccess() {
+
+        Member member = createLoginMember("ACTIVE");
+
+        when(memberDao.findById(34L))
+                .thenReturn(member);
+
+        when(memberDao.withdrawMember(
+                34L, member.getPassword()
+        )).thenReturn(1);
+
+        memberService.withdraw(
+                34L,
+                new WithdrawRequest("password123"),
+                "test-token-id"
+        );
+
+        verify(memberDao).withdrawMember(
+                34L, member.getPassword()
+        );
+
+        verify(accessTokenStore).delete("test-token-id");
+    }
+
+    @Test
+    @DisplayName("잘못된 비밀번호로 회원 탈퇴 실패")
+    void withdrawWithWrongPassword() {
+
+        when(memberDao.findById(34L))
+                .thenReturn(createLoginMember("ACTIVE"));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> memberService.withdraw(
+                        34L,
+                        new WithdrawRequest("wrongPassword"),
+                        "test-token-id"
+                )
+        );
+
+        assertEquals(
+                MemberErrorCode.INVALID_PASSWORD,
+                exception.getErrorCode()
+        );
+
+        verify(memberDao, never()).withdrawMember(
+                anyLong(), anyString()
+        );
+
+        verifyNoInteractions(accessTokenStore);
     }
 }
