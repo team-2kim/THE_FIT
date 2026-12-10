@@ -1,6 +1,8 @@
 package com.theFit.global.exception;
 
 import com.theFit.global.response.ApiResponse;
+import com.theFit.domain.memberimage.exception.MemberImageErrorCode;
+
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -10,6 +12,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 @Slf4j
 @RestControllerAdvice
@@ -67,6 +70,16 @@ public class GlobalExceptionHandler {
 
         return createErrorResponse(
                 CommonErrorCode.INTERNAL_SERVER_ERROR
+        );
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(
+            MaxUploadSizeExceededException e
+    ) {
+
+        return createErrorResponse(
+                MemberImageErrorCode.FILE_TOO_LARGE
         );
     }
 
