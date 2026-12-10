@@ -3,6 +3,9 @@ package com.theFit.domain.product.controller;
 import com.theFit.domain.product.model.dto.*;
 import com.theFit.domain.product.model.service.ProductService;
 
+import com.theFit.global.exception.BusinessException;
+import com.theFit.global.exception.CommonErrorCode;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -115,5 +118,52 @@ class ProductControllerTest {
         );
 
         return product;
+    }
+
+    @Test
+    @DisplayName("비회원 상품 상세 조회 성공")
+    void getProductSuccess() throws Exception {
+
+        ProductDetailResponse response =
+                ProductDetailResponse.from(
+                        createProduct(),
+                        List.of(
+                                new ProductImageResponse(
+                                        1L,
+                                        "main.jpg",
+                                        0
+                                ),
+                                new ProductImageResponse(
+                                        2L,
+                                        "detail.jpg",
+                                        1
+                                )
+                        )
+                );
+
+        when(productService.getProduct(1L))
+                .thenReturn(response);
+
+        mockMvc.perform(get(URL + "/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.productId").value(1))
+                .andExpect(jsonPath("$.data.images.length()").value(2))
+                .andExpect(jsonPath("$.data.images[0].displayOrder")
+                        .value(0));
+    }
+
+    @Test
+    @DisplayName("존재하지 않거나 판매 중단된 상품 조회 시 404")
+    void getProductNotFound() throws Exception {
+
+        when(productService.getProduct(999L))
+                .thenThrow(new BusinessException(
+                        CommonErrorCode.NOT_FOUND
+                ));
+
+        mockMvc.perform(get(URL + "/999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code")
+                        .value("NOT_FOUND"));
     }
 }
