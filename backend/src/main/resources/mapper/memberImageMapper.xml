@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.memberimage.model.dao.MemberImageDao">
+
+    <resultMap id="memberImageResultMap"
+               type="com.theFit.domain.memberimage.model.dto.MemberImage">
+
+        <id property="imageId" column="image_id"/>
+
+        <result property="memberId" column="member_id"/>
+        <result property="imageKey" column="image_key"/>
+        <result property="originalFilename"
+                column="original_filename"/>
+        <result property="contentType" column="content_type"/>
+        <result property="fileSize" column="file_size"/>
+        <result property="isActive" column="is_active"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="deletedAt" column="deleted_at"/>
+
+    </resultMap>
+
+    <!-- 회원별 동시 사진 등록 및 삭제 제어 -->
+    <select id="lockActiveMember"
+            resultType="java.lang.Long">
+
+        SELECT member_id
+        FROM members
+        WHERE member_id = #{memberId}
+        AND status = 'ACTIVE'
+        FOR UPDATE
+
+    </select>
+
+    <!-- 활성 전신사진 조회 -->
+    <select id="findActiveImage"
+            resultMap="memberImageResultMap">
+
+        SELECT *
+        FROM member_images
+        WHERE member_id = #{memberId}
+        AND is_active = TRUE
+        AND deleted_at IS NULL
+        ORDER BY image_id DESC
+        LIMIT 1
+
+    </select>
+
+    <!-- 전신사진 등록 -->
+    <insert id="insertImage"
+            parameterType="com.theFit.domain.memberimage.model.dto.MemberImage"
+            useGeneratedKeys="true"
+            keyProperty="imageId"
+            keyColumn="image_id">
+
+        INSERT INTO member_images (
+        member_id,
+        image_key,
+        original_filename,
+        content_type,
+        file_size,
+        is_active
+        )
+        VALUES (
+        #{memberId},
+        #{imageKey},
+        #{originalFilename},
+        #{contentType},
+        #{fileSize},
+        TRUE
+        )
+
+    </insert>
+
+    <!-- 전신사진 삭제 -->
+    <update id="deactivateImage">
+
+        UPDATE member_images
+        SET is_active = FALSE,
+        deleted_at = CURRENT_TIMESTAMP
+
+        WHERE image_id = #{imageId}
+        AND member_id = #{memberId}
+        AND is_active = TRUE
+        AND deleted_at IS NULL
+
+    </update>
+
+</mapper>
