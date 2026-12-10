@@ -85,6 +85,15 @@ public class SecurityConfig {
                                 "/v3/api-docs/**"
                         ).permitAll()
 
+                        // 비회원 상품 탐색 허용
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/categories",
+                                "/api/styles",
+                                "/api/products",
+                                "/api/products/{productId}"
+                        ).permitAll()
+
                         .anyRequest().authenticated()
                 )
 
