@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.category.model.dao.CategoryDao">
+
+    <resultMap id="categoryResultMap"
+               type="com.theFit.domain.category.model.dto.CategoryResponse">
+
+        <constructor>
+            <idArg column="category_id"
+                   javaType="java.lang.Long"/>
+
+            <arg column="parent_category_id"
+                 javaType="java.lang.Long"/>
+
+            <arg column="category_name"
+                 javaType="java.lang.String"/>
+
+            <arg column="category_code"
+                 javaType="java.lang.String"/>
+        </constructor>
+
+    </resultMap>
+
+    <!-- 전체 카테고리 조회 -->
+    <select id="findAll"
+            resultMap="categoryResultMap">
+
+        SELECT category_id,
+        parent_category_id,
+        category_name,
+        category_code
+
+        FROM categories
+
+        ORDER BY
+        COALESCE(parent_category_id, category_id),
+        parent_category_id IS NOT NULL,
+        category_id
+
+    </select>
+
+</mapper>
