@@ -1,13 +1,8 @@
-import {
-    getAccessToken,
-    clearAccessToken
-} from './token.js';
+import { getAccessToken, clearAccessToken } from './token.js';
 
-const API_BASE =
-    import.meta.env?.VITE_API_BASE || '/api';
+const API_BASE = import.meta.env?.VITE_API_BASE || '/api';
 
 export class ApiError extends Error {
-
     constructor(message, status, code) {
         super(message);
 
@@ -19,14 +14,8 @@ export class ApiError extends Error {
 
 export async function request(
     path,
-    {
-        method = 'GET',
-        body,
-        auth = true,
-        responseType = 'json'
-    } = {}
+    { method = 'GET', body, auth = true, responseType = 'json' } = {},
 ) {
-
     const headers = {};
 
     const multipart = body instanceof FormData;
@@ -47,40 +36,23 @@ export async function request(
         response = await fetch(`${API_BASE}${path}`, {
             method,
             headers,
-            body: body === undefined
-                ? undefined
-                : multipart
-                    ? body
-                    : JSON.stringify(body)
+            body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
         });
-
     } catch (error) {
-
-        throw new ApiError(
-            '서버에 연결할 수 없습니다.',
-            0,
-            'NETWORK_ERROR'
-        );
+        throw new ApiError('서버에 연결할 수 없습니다.', 0, 'NETWORK_ERROR');
     }
 
     if (!response.ok) {
+        const payload = await response.json().catch(() => null);
 
-        const payload = await response.json()
-            .catch(() => null);
-
-        if (
-            response.status === 401 &&
-            token &&
-            getAccessToken() === token
-        ) {
+        if (response.status === 401 && token && getAccessToken() === token) {
             clearAccessToken();
         }
 
         throw new ApiError(
-            payload?.error?.message
-            || `요청 실패 (${response.status})`,
+            payload?.error?.message || `요청 실패 (${response.status})`,
             response.status,
-            payload?.error?.code || 'HTTP_ERROR'
+            payload?.error?.code || 'HTTP_ERROR',
         );
     }
 
@@ -92,16 +64,13 @@ export async function request(
         return response.blob();
     }
 
-    const payload = await response.json()
-        .catch(() => null);
+    const payload = await response.json().catch(() => null);
 
     if (payload?.success !== true) {
-
         throw new ApiError(
-            payload?.error?.message
-            || '올바르지 않은 서버 응답입니다.',
+            payload?.error?.message || '올바르지 않은 서버 응답입니다.',
             response.status,
-            payload?.error?.code || 'INVALID_RESPONSE'
+            payload?.error?.code || 'INVALID_RESPONSE',
         );
     }
 

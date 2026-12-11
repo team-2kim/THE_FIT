@@ -1,73 +1,78 @@
 export default [
-  {
-    "id": "shoulder",
-    "title": "어깨의 전체적인 느낌은 어떤가요?",
-    "help": "평소 거울에서 느끼는 인상을 골라 주세요.",
-    "options": [
-      "어깨선이 비교적 또렷해요",
-      "어깨선이 완만하고 둥글어요",
-      "잘 모르겠어요"
-    ]
-  },
-  {
-    "id": "waist",
-    "title": "허리선은 어떻게 느껴지나요?",
-    "help": "실제 치수를 재지 않아도 괜찮아요.",
-    "options": [
-      "허리선이 뚜렷한 편이에요",
-      "상체에서 자연스럽게 이어져요",
-      "잘 모르겠어요"
-    ]
-  },
-  {
-    "id": "hip",
-    "title": "어깨와 골반의 상대적인 느낌은?",
-    "help": "본인이 느끼는 특징을 선택해 주세요.",
-    "options": [
-      "어깨가 더 넓게 느껴져요",
-      "골반이 더 넓게 느껴져요",
-      "비슷하게 느껴져요"
-    ]
-  },
-  {
-    "id": "proportion",
-    "title": "상체와 하체의 비율은 어떻게 느끼나요?",
-    "help": "정답이 없는 자기 보고 문항이에요.",
-    "options": [
-      "상체가 긴 편이에요",
-      "하체가 긴 편이에요",
-      "비슷하거나 잘 모르겠어요"
-    ]
-  },
-  {
-    "id": "fit",
-    "title": "평소 어떤 핏을 편하게 입나요?",
-    "help": "가장 자주 손이 가는 옷을 떠올려 주세요.",
-    "options": [
-      "몸의 선을 따라오는 핏",
-      "적당한 여유가 있는 핏",
-      "넉넉한 오버사이즈 핏"
-    ]
-  },
-  {
-    "id": "style",
-    "title": "지금 가장 끌리는 스타일은?",
-    "help": "어울림 설명에 참고할 취향이에요.",
-    "options": [
-      "캐주얼",
-      "미니멀",
-      "스트릿",
-      "포멀"
-    ]
-  },
-  {
-    "id": "frame",
-    "title": "전체적인 골격은 어떻게 느끼나요? (임시 문항)",
-    "help": "AI 담당자 확정 문항으로 교체 필요",
-    "options": [
-      "골격이 두드러지는 편",
-      "부드러운 편",
-      "잘 모르겠어요"
-    ]
-  }
-]
+    {
+        id: 'Q1',
+        title: '어깨의 전체적인 느낌은 어떤가요?',
+        help: '평소 거울에서 느끼는 인상을 골라 주세요.',
+        options: [
+            { value: 'THIN', label: '어깨가 얇고 좁은 편이에요' },
+            { value: 'MEDIUM', label: '보통이라고 느껴요' },
+            { value: 'THICK', label: '어깨가 두껍고 넓은 편이에요' },
+            { value: 'UNKNOWN', label: '잘 모르겠어요' },
+        ],
+    },
+    {
+        id: 'Q2',
+        title: '어깨선은 어떤 모양인가요?',
+        help: '본인이 느끼는 어깨선을 선택해 주세요.',
+        options: [
+            { value: 'LEVEL', label: '완만하고 수평에 가까워요' },
+            { value: 'SLOPED', label: '경사가 있는 편이에요' },
+            { value: 'UNKNOWN', label: '잘 모르겠어요' },
+        ],
+    },
+    {
+        id: 'Q3',
+        title: '쇄골은 얼마나 도드라져 보이나요?',
+        help: '평소 자연스러운 상태를 떠올려 주세요.',
+        options: [
+            { value: 'BARELY_VISIBLE', label: '거의 보이지 않아요' },
+            { value: 'VISIBLE', label: '보이는 편이에요' },
+            { value: 'PROMINENT', label: '뚜렷하게 도드라져요' },
+            { value: 'UNKNOWN', label: '잘 모르겠어요' },
+        ],
+    },
+    {
+        id: 'Q4',
+        title: '무릎 주변의 뼈대는 어떤 편인가요?',
+        help: '평소 느끼는 특징을 선택해 주세요.',
+        options: [
+            { value: 'BARELY_VISIBLE', label: '거의 도드라지지 않아요' },
+            { value: 'PARTLY_VISIBLE', label: '일부가 보이는 편이에요' },
+            { value: 'PROMINENT', label: '뚜렷하게 도드라져요' },
+            { value: 'UNKNOWN', label: '잘 모르겠어요' },
+        ],
+    },
+    {
+        id: 'Q5',
+        title: '손목의 두께는 어떤 편인가요?',
+        help: '손목을 가볍게 감싸는 느낌을 기준으로 골라 주세요.',
+        options: [
+            { value: 'THIN_FLAT', label: '얇고 납작한 편이에요' },
+            { value: 'MEDIUM', label: '보통이라고 느껴요' },
+            { value: 'THICK', label: '두꺼운 편이에요' },
+            { value: 'UNKNOWN', label: '잘 모르겠어요' },
+        ],
+    },
+    {
+        id: 'Q6',
+        title: '손바닥의 길이는 어떤 편인가요?',
+        help: '손가락을 제외한 손바닥 길이를 떠올려 주세요.',
+        options: [
+            { value: 'SHORT', label: '짧은 편이에요' },
+            { value: 'MEDIUM', label: '보통이에요' },
+            { value: 'LONG', label: '긴 편이에요' },
+            { value: 'UNKNOWN', label: '잘 모르겠어요' },
+        ],
+    },
+    {
+        id: 'Q7',
+        title: '손가락의 길이는 어떤 편인가요?',
+        help: '손의 전체적인 비율을 떠올려 주세요.',
+        options: [
+            { value: 'SHORT', label: '짧은 편이에요' },
+            { value: 'MEDIUM', label: '보통이에요' },
+            { value: 'LONG', label: '긴 편이에요' },
+            { value: 'UNKNOWN', label: '잘 모르겠어요' },
+        ],
+    },
+];

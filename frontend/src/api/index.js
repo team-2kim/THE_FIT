@@ -1,5 +1,106 @@
-import {mock} from './mock.js';
-export const isMock=import.meta.env.VITE_USE_MOCK !== 'false';
-// 아래 경로와 DTO는 ERD 기반 제안이며 Spring API 확정 후 이 파일에서 조정합니다.
-async function request(path,{method='GET',body}={}){const multipart=body instanceof FormData;const res=await fetch((import.meta.env.VITE_API_BASE||'/api')+path,{method,credentials:'include',headers:body&&!multipart?{'Content-Type':'application/json'}:{},body:body?(multipart?body:JSON.stringify(body)):undefined});if(!res.ok){const error=await res.json().catch(()=>({}));throw new Error(error.message||error.error?.message||`요청 실패 (${res.status})`)}return res.status===204?null:res.json()}
-const json=(method,body)=>({method,body});const real={me:()=>request('/members/me'),login:data=>request('/auth/login',json('POST',data)),logout:()=>request('/auth/logout',json('POST')),signup:data=>request('/auth/signup',json('POST',data)),updateMe:data=>request('/members/me',json('PATCH',data)),withdraw:()=>request('/members/me',json('DELETE')),categories:()=>request('/categories'),styles:()=>request('/styles'),products:(filters={})=>request('/products?'+new URLSearchParams(Object.entries(filters).filter(([,v])=>v!==''&&v!=null))),product:id=>request('/products/'+id),wishlist:()=>request('/members/me/wishlists'),setWishlist:(id,on)=>request('/members/me/wishlists/'+id,json(on?'PUT':'DELETE')),profile:()=>request('/members/me/body-profile'),submitSurvey:surveyAnswers=>request('/members/me/body-profile',json('PUT',{surveyVersion:1,surveyAnswers})),photo:()=>request('/members/me/images/active'),uploadPhoto:file=>{const f=new FormData();f.append('file',file);return request('/members/me/images',json('POST',f))},deletePhoto:()=>request('/members/me/images/active',json('DELETE')),adminProducts:()=>request('/admin/products'),saveProduct:data=>request('/admin/products'+(data.productId?'/'+data.productId:''),json(data.productId?'PUT':'POST',data)),stopProduct:id=>request('/admin/products/'+id,json('PATCH',{status:'OFF_SALE'}))};export const api=isMock?mock:real;
+import { mock } from './mock.js';
+import { request } from './client.js';
+
+export const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+
+const json = (method, body) => ({
+    method,
+    body,
+});
+
+const real = {
+    // 인증
+    signup: (data) =>
+        request('/auth/signup', {
+            ...json('POST', data),
+            auth: false,
+        }),
+
+    login: (data) =>
+        request('/auth/login', {
+            ...json('POST', data),
+            auth: false,
+        }),
+
+    logout: () => request('/auth/logout', json('POST')),
+
+    checkEmail: (email) =>
+        request('/auth/email-availability?' + new URLSearchParams({ email }), { auth: false }),
+
+    // 회원정보
+    me: () => request('/members/me'),
+
+    updateMe: (data) => request('/members/me', json('PATCH', data)),
+
+    changePassword: (data) => request('/members/me/password', json('PATCH', data)),
+
+    withdraw: (password) => request('/members/me', json('DELETE', { password })),
+
+    // 카테고리 및 상품
+    categories: () => request('/categories', { auth: false }),
+
+    styles: () => request('/styles', { auth: false }),
+
+    products: (filters = {}) => {
+        const params = new URLSearchParams(
+            Object.entries(filters).filter(([, value]) => value !== '' && value != null),
+        );
+
+        return request('/products?' + params, { auth: false });
+    },
+
+    product: (id) => request('/products/' + id, { auth: false }),
+
+    // 체형 프로필
+    profile: () => request('/members/me/body-profile'),
+
+    submitSurvey: (surveyAnswers) =>
+        request(
+            '/members/me/body-profile',
+            json('PUT', {
+                surveyVersion: 1,
+                surveyAnswers,
+            }),
+        ),
+
+    analyze: () => request('/members/me/body-profile/analysis', json('POST')),
+
+    // 전신사진
+    photo: () => request('/members/me/images/active'),
+
+    photoContent: () =>
+        request('/members/me/images/active/content', {
+            responseType: 'blob',
+        }),
+
+    uploadPhoto: (file) => {
+        const form = new FormData();
+
+        form.append('file', file);
+
+        return request('/members/me/images', json('POST', form));
+    },
+
+    deletePhoto: () => request('/members/me/images/active', json('DELETE')),
+
+    // 후속 MVP
+    wishlist: async () => [],
+
+    setWishlist: async () => {
+        throw new Error('찜 기능은 준비 중입니다.');
+    },
+
+    adminProducts: async () => {
+        throw new Error('관리자 기능은 준비 중입니다.');
+    },
+
+    saveProduct: async () => {
+        throw new Error('관리자 기능은 준비 중입니다.');
+    },
+
+    stopProduct: async () => {
+        throw new Error('관리자 기능은 준비 중입니다.');
+    },
+};
+
+export const api = isMock ? mock : real;
