@@ -65,8 +65,7 @@ public class GlobalExceptionHandler {
             }
         }
 
-        log.error("처리되지 않은 서버 예외: {}",
-                e.getClass().getName());
+        log.error("처리되지 않은 서버 예외", e);
 
         return createErrorResponse(
                 CommonErrorCode.INTERNAL_SERVER_ERROR

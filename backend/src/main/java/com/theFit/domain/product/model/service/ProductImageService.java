@@ -69,12 +69,9 @@ public class ProductImageService {
                     .url()
                     .toString();
 
-        } catch (SdkException e) {
+        } catch (SdkException | IllegalStateException e) {
 
-            log.warn(
-                    "상품 이미지 URL 생성 실패: {}",
-                    e.getClass().getSimpleName()
-            );
+            log.warn("상품 이미지 URL 생성 실패", e);
 
             return null;
         }
