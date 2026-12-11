@@ -15,7 +15,7 @@ npm run dev
 
 터미널에 표시된 localhost 주소(기본 5173)로 접속. `npm run build`로 배포용 dist 생성, `npm test`로 기본 도메인 로직 테스트 실행.
 
-기본값은 Mock 모드. 로그인 페이지의 일반 회원/관리자 체험 버튼으로 접근 가능. 테스트 계정 이메일은 `fit@example.com`, `admin@example.com`. 비밀번호 검증은 하지 않으며 실제 비밀번호, 실명, 연락처, 사진을 사용하지 않는 것을 권장. 회원정보/설문/찜/상품과 사진 메타데이터는 localStorage에 저장, 로그인 상태는 sessionStorage에 저장. 사진 원본은 메모리의 object URL로만 표시되므로 새로고침 후 다시 업로드 필요. 초기화는 브라우저 사이트 데이터에서 `the-fit-mvp1-v1` 제거 후 새로고침.
+기본값은 실제 백엔드 모드입니다. 개발용 목업을 쓸 때는 `.env.local`에 `VITE_USE_MOCK=true`를 설정하세요. 목업 모드에서는 로그인 화면의 일반 회원/관리자 체험 버튼을 사용할 수 있습니다. 목업 데이터를 초기화하려면 브라우저 사이트 데이터에서 `the-fit-mvp1-v1`을 제거하세요.
 
 ## 구조
 
@@ -33,23 +33,25 @@ npm run dev
 
 - 7개 테이블 기준. DB snake_case, 프론트/제안 API camelCase.
 - members: 필수 email/password/nickname, 선택 name/phone. USER/ADMIN, ACTIVE/WITHDRAWN. 서버 응답에 비밀번호 해시 포함 금지.
-- body_profiles: 회원별 1개, 7문항 JSON 및 PENDING/PROCESSING/COMPLETED/INCONCLUSIVE/FAILED. HTML 원본의 6문항 + 임시 7번째 문항. 모든 문항의 ID, 응답 코드, 순서, 버전, 배점 규칙은 AI 담당자와 확정 필요. Mock 결과는 임의 분류를 수행하지 않고 상태별 고정 샘플을 표시.
+- body_profiles: 회원별 1개, `Q1`~`Q7` 키와 백엔드 검증 응답 코드로 저장. 상태는 PENDING/PROCESSING/COMPLETED/INCONCLUSIVE/FAILED. 분석은 백엔드 AI 서비스 설정이 필요합니다.
 - member_images: imageKey와 화면용 imageUrl 구분. 현재 사진 1개 사용. 서버에서 이미지 접근 권한 및 활성 사진 일관성 보장 필요. 실제 업로드는 multipart/form-data 제안.
 - products: categoryId/styleId, price, stockQuantity, imageUrl, fit/length/neckline/material, ON_SALE/OFF_SALE. 품절은 재고 0으로 표현. 삭제 UI는 FK 보존을 위해 판매 중단 처리. 관리자 상품 이미지 입력은 URL 방식.
 - categories: parentCategoryId 표현 가능. 샘플은 루트만 제공. 상위 카테고리의 하위 포함 조회 정책 미확정(현재 정확한 ID 기준).
-- wishlists: 회원별 상품 ID 중복 방지. 피팅룸에서 같은 카테고리 1개 선택은 임시 UX 규칙.
+- wishlists, 가상피팅, 주문/결제 및 관리자 상품 관리 API는 현재 백엔드에 없습니다. 해당 화면은 목업 모드에서만 접근됩니다.
 - 가상피팅 화면은 원본사진/찜 상품 선택까지만 구현. 실제 합성/저장/비교 및 장바구니/주문/결제/배송은 제외.
 - 회원가입 후 설문 이동, 사진 등록은 별도 화면. 온보딩 강제 여부는 미확정.
-- API 경로, 쿠키 세션 인증 가정, 응답 형태는 제안이며 실제 명세와 다를 수 있음. JWT 사용 시 인증 헤더 및 토큰 처리 구현 필요. 데모 접근 제어는 보안 기능이 아니며 백엔드에서 반드시 검증.
+- API 경로와 응답 DTO는 현재 Spring 컨트롤러에 맞춰져 있습니다. 인증은 로그인 응답의 JWT를 `Authorization: Bearer` 헤더로 전달합니다. 데모 접근 제어는 보안 기능이 아니며 백엔드에서 반드시 검증.
 - 원본 SQL은 수정하지 않음. MySQL 적용 전 문자열 DEFAULT PENDING/USER/ACTIVE 따옴표 및 body_profiles.member_id AUTO_INCREMENT 코멘트 확인 권장.
 
 ## API 연동
 
-`.env.example`을 `.env.local`로 복사하고 `VITE_USE_MOCK=false` 설정. 개발 프록시 기본 대상은 localhost:8080. API 계약은 `src/api/index.js` 및 `API-CONTRACT.md` 참고. 실제 백엔드와 연동된 것은 아니며 응답 래퍼, 상태 코드 및 인증 방식 확정 후 수정 필요.
+`.env.example`을 참고해 `.env.local`을 만들고 백엔드 모드(`VITE_USE_MOCK=false`)를 사용하세요. Vite 개발 프록시는 `/api`를 `http://localhost:8080`으로 전달합니다. API 경계와 요청 처리는 `src/api/index.js`, `src/api/client.js`, `API-CONTRACT.md`를 참고하세요. 백엔드를 먼저 실행해야 상품/인증/프로필/사진 기능을 사용할 수 있습니다.
+
+Vue, JavaScript, CSS는 Prettier로 정렬합니다. VS Code에서 Prettier 확장을 설치하면 저장할 때 자동 정렬됩니다. 전체 정렬은 `npm run format`, 확인은 `npm run format:check`을 사용하세요.
 
 ## 검증
 
-Node 내장 테스트 3개 통과 및 JS/SFC script 구문 검사 수행. 실행 환경의 npm registry DNS 오류로 의존성 설치와 Vite 빌드, 브라우저 E2E/시각 검증은 미수행. 로컬에서 npm install → npm run build → npm run dev로 확인 필요.
+프론트 변경 후 `npm run build`와 `npm run format:check`을 실행하세요. 백엔드 연동은 실행 중인 Spring 서버와 데이터베이스, AI 분석 설정에 따라 달라집니다.
 
 ## v2 — 통합 HTML 복원 및 후속 MVP 미리보기
 
