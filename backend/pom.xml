@@ -157,6 +157,13 @@
 			<artifactId>ssooidc</artifactId>
 			<version>${aws.sdk.version}</version>
 		</dependency>
+
+		<!-- AWS Console Login 인증 지원 -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>signin</artifactId>
+			<version>${aws.sdk.version}</version>
+		</dependency>
 	</dependencies>
 
 	<build>
