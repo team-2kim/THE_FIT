@@ -17,12 +17,20 @@ class ProductServiceImplTest {
 
     private ProductDao productDao;
     private ProductServiceImpl service;
+    private ProductImageService productImageService;
 
     @BeforeEach
     void setUp() {
 
         productDao = mock(ProductDao.class);
-        service = new ProductServiceImpl(productDao);
+
+        productImageService =
+                mock(ProductImageService.class);
+
+        service = new ProductServiceImpl(
+                productDao,
+                productImageService
+        );
     }
 
     @Test
@@ -140,5 +148,37 @@ class ProductServiceImplTest {
         );
 
         verifyNoInteractions(productDao);
+    }
+
+    @Test
+    @DisplayName("상품 목록에서 S3 객체 키 대신 접근 가능한 URL 반환")
+    void getProductsWithImageUrl() {
+
+        String key = "musinsa/1457560/main.jpg";
+
+        ProductResponse product = new ProductResponse();
+        product.setProductId(1L);
+        product.setImageUrl(key);
+
+        ProductSearchRequest request =
+                new ProductSearchRequest(
+                        null, null, null,
+                        "new", 1, 100
+                );
+
+        when(productDao.findProducts(request))
+                .thenReturn(List.of(product));
+        when(productImageService.resolveImageUrl(key))
+                .thenReturn(
+                        "https://example.com/main.jpg?signature=test"
+                );
+
+        List<ProductResponse> response =
+                service.getProducts(request);
+
+        assertTrue(
+                response.get(0).getImageUrl()
+                        .startsWith("https://")
+        );
     }
 }
