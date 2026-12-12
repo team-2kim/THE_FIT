@@ -231,4 +231,31 @@ class BodyAnalysisClientTest {
                 }
                 """.formatted(REQUEST_ID);
     }
+
+    @Test
+    void acceptsFractionalV2ScoresAndTieCandidates() {
+        server.expect(requestTo(URL)).andRespond(withSuccess("""
+                {"success":true,"data":{
+                    "requestId":"%s","surveyVersion":2,"classificationVersion":"BODY_RULE_V2",
+                    "classificationStatus":"UNDETERMINED","bodyType":null,
+                    "recommendedBodyType":null,"candidateBodyTypes":["STRAIGHT","WAVE"],
+                    "bodyTags":[],"analysisText":"Tied score",
+                    "holdReason":"TIED_SCORE","explanationSource":"TEMPLATE",
+                    "fallbackReason":"ANALYSIS_UNDETERMINED",
+                    "typeScores":{
+                        "STRAIGHT":{"score":5.5,"maxScore":11,"normalizedScore":0.5,"exclusiveEvidenceCount":4},
+                        "WAVE":{"score":4.5,"maxScore":9,"normalizedScore":0.5,"exclusiveEvidenceCount":2},
+                        "NATURAL":{"score":1.0,"maxScore":7,"normalizedScore":0.1429,"exclusiveEvidenceCount":0}
+                    }
+                }}
+                """.formatted(REQUEST_ID), MediaType.APPLICATION_JSON));
+
+        AiBodyAnalysisResponse.Data response = client.analyze(
+                new AiBodyAnalysisRequest(REQUEST_ID, 2, createRequest().surveyAnswers())
+        );
+
+        assertEquals(5.5, response.typeScores().get("STRAIGHT").score().doubleValue());
+        assertEquals(java.util.List.of("STRAIGHT", "WAVE"), response.candidateBodyTypes());
+        server.verify();
+    }
 }

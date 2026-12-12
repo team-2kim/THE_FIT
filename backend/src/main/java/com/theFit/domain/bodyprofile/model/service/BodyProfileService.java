@@ -11,4 +11,8 @@ public interface BodyProfileService {
             Long memberId,
             BodyProfileRequest request
     );
+    BodyProfileResponse selectFittingType(
+            Long memberId,
+            String selectedFittingType
+    );
 }

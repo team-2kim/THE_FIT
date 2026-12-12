@@ -194,4 +194,33 @@ class BodyProfileServiceImplTest {
                 "Q7", "UNKNOWN"
         );
     }
+
+    @Test
+    void usesSavedSelectionForFittingAndRejectsAnOutsideCandidate() {
+        BodyProfile profile = createProfile();
+        profile.setSurveyVersion(2);
+        profile.setAnalysisStatus("COMPLETED");
+        profile.setAnalysisRequestId("current-analysis");
+        profile.setHoldReason("TIED_SCORE");
+        profile.setTypeScores("""
+                {"STRAIGHT":{"score":5.5,"maxScore":11},
+                 "WAVE":{"score":4.5,"maxScore":9},
+                 "NATURAL":{"score":1,"maxScore":7}}
+                """);
+        when(bodyProfileDao.findByMemberId(34L)).thenReturn(profile);
+        when(bodyProfileDao.updateSelectedFittingType(34L, "current-analysis", "WAVE"))
+                .thenAnswer(invocation -> {
+                    profile.setBodyType("WAVE");
+                    return 1;
+                });
+
+        assertThrows(BusinessException.class,
+                () -> bodyProfileService.selectFittingType(34L, "NATURAL"));
+        BodyProfileResponse response = bodyProfileService.selectFittingType(34L, "WAVE");
+
+        assertEquals("WAVE", response.bodyType());
+        assertEquals("UNDETERMINED", response.classificationStatus());
+        assertEquals("WAVE", response.selectedFittingType());
+        assertEquals("WAVE", bodyProfileService.getBodyProfile(34L).fittingBodyType());
+    }
 }

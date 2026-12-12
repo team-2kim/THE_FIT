@@ -75,4 +75,48 @@ public class BodyProfileServiceImpl implements BodyProfileService {
                 savedProfile, jsonMapper
         );
     }
+
+    // 사용자가 선택한 체형을 검증하고 저장하는 서비스 로직
+    @Override
+    @Transactional
+    public BodyProfileResponse selectFittingType(
+            Long memberId,
+            String selectedFittingType
+    ) {
+        BodyProfile profile =
+                bodyProfileDao.findByMemberId(memberId);
+
+        if (profile == null) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        }
+        if (!"COMPLETED".equals(profile.getAnalysisStatus())
+                || !Integer.valueOf(2).equals(profile.getSurveyVersion())
+                || profile.getHoldReason() == null) {
+            throw new BusinessException(CommonErrorCode.CONFLICT);
+        }
+        BodyProfileResponse response =
+                BodyProfileResponse.from(profile, jsonMapper);
+        if (response.recommendedBodyType() == null) {
+            if (response.candidateBodyTypes() == null
+                    || !response.candidateBodyTypes().valueStream()
+                    .anyMatch(candidate ->
+                            selectedFittingType.equals(candidate.asText())
+                    )) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+            }
+        }
+
+        int updated = bodyProfileDao.updateSelectedFittingType(
+                memberId,
+                profile.getAnalysisRequestId(),
+                selectedFittingType
+        );
+        if (updated != 1) {
+            throw new BusinessException(CommonErrorCode.CONFLICT);
+        }
+
+        return BodyProfileResponse.from(
+                bodyProfileDao.findByMemberId(memberId), jsonMapper
+        );
+    }
 }

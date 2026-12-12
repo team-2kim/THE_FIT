@@ -150,4 +150,18 @@
 
     </update>
 
+    <!--사용자가 직접 고른 체형을 기존 body_profiles.body_type에 저장 -->
+    <update id="updateSelectedFittingType">
+
+        UPDATE body_profiles
+        SET body_type = #{selectedFittingType},
+        updated_at = CURRENT_TIMESTAMP
+
+        WHERE member_id = #{memberId}
+        AND analysis_request_id = #{requestId}
+        AND analysis_status = 'COMPLETED'
+        AND hold_reason IS NOT NULL
+
+    </update>
+
 </mapper>

@@ -13,6 +13,7 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -44,6 +45,13 @@ public class BodyAnalysisClient {
                     "STRAIGHT", 6,
                     "WAVE", 6,
                     "NATURAL", 3
+            );
+
+    private static final Map<String, Integer> MAX_SCORES_V2 =
+            Map.of(
+                    "STRAIGHT", 11,
+                    "WAVE", 9,
+                    "NATURAL", 7
             );
 
     public BodyAnalysisClient(
@@ -109,7 +117,9 @@ public class BodyAnalysisClient {
         }
 
         // 필수 응답값 검증
-        if (!"BODY_RULE_V1".equals(
+        boolean v2 = Integer.valueOf(2).equals(request.surveyVersion());
+        String classificationVersion = v2 ? "BODY_RULE_V2" : "BODY_RULE_V1";
+        if (!classificationVersion.equals(
                 data.classificationVersion()
         )
                 || data.analysisText() == null
@@ -193,6 +203,7 @@ public class BodyAnalysisClient {
             invalidResponse();
         }
 
+        Map<String, Integer> maxScores = v2 ? MAX_SCORES_V2 : MAX_SCORES;
         for (String type : BODY_TYPES) {
 
             AiBodyAnalysisResponse.TypeScore score =
@@ -206,26 +217,64 @@ public class BodyAnalysisClient {
                 invalidResponse();
             }
 
-            if (!MAX_SCORES.get(type).equals(score.maxScore())
-                    || score.score() < 0
-                    || score.score() > score.maxScore()
+            double points = score.score().doubleValue();
+            if (!maxScores.get(type).equals(score.maxScore())
+                    || !Double.isFinite(points)
+                    || points < 0
+                    || points > score.maxScore()
+                    || points * (v2 ? 2 : 1) % 1 != 0
                     || !Double.isFinite(score.normalizedScore())
                     || score.normalizedScore() < 0
                     || score.normalizedScore() > 1
                     || score.exclusiveEvidenceCount() < 0
                     || score.exclusiveEvidenceCount()
-                    > score.score()) {
+                    > points) {
                 invalidResponse();
             }
 
             double expected =
-                    (double) score.score() / score.maxScore();
+                    points / score.maxScore();
 
             if (Math.abs(
                     expected - score.normalizedScore()
             ) > 0.0001) {
                 invalidResponse();
             }
+        }
+        if (v2) {
+            validateSelection(data);
+        }
+    }
+
+    private void validateSelection(AiBodyAnalysisResponse.Data data) {
+        List<String> candidates = data.candidateBodyTypes();
+        String recommended = data.recommendedBodyType();
+        if (candidates == null
+                || candidates.stream().anyMatch(type ->
+                type == null || !BODY_TYPES.contains(type)
+        )
+                || candidates.stream().distinct().count() != candidates.size()
+                || (recommended != null && !BODY_TYPES.contains(recommended))) {
+            invalidResponse();
+        }
+        String reason = data.holdReason();
+        if (reason == null) {
+            if (recommended != null || !candidates.isEmpty()) {
+                invalidResponse();
+            }
+            return;
+        }
+        boolean valid = switch (reason) {
+            case "INSUFFICIENT_EXCLUSIVE_EVIDENCE" ->
+                    recommended != null && candidates.isEmpty();
+            case "TIED_SCORE" ->
+                    recommended == null && candidates.size() >= 2;
+            case "NO_SCORING_EVIDENCE" ->
+                    recommended == null && candidates.size() == BODY_TYPES.size();
+            default -> false;
+        };
+        if (!valid) {
+            invalidResponse();
         }
     }
 

@@ -106,7 +106,7 @@ class BodyProfileRequestTest {
     @DisplayName("지원하지 않는 설문 버전 거절")
     void unsupportedVersion() {
 
-        assertInvalid(2, validAnswers());
+        assertInvalid(3, validAnswers());
     }
 
     @Test
