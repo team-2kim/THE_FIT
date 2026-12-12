@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { useShop } from '../store.js';
 import { api, isMock } from '../api/index.js';
 import PageHead from '../components/PageHead.vue';
@@ -14,7 +14,46 @@ const labels = {
         FAILED: '분석 실패',
     },
     types = { STRAIGHT: '스트레이트', WAVE: '웨이브', NATURAL: '내추럴' };
+const activeType = computed(() => s.profile?.fittingBodyType || s.profile?.bodyType);
+const resultLabel = computed(() => {
+    if (s.profile?.selectedFittingType) return '내가 선택한 피팅 유형';
+    if (s.profile?.recommendedBodyType) return '추천 유형';
+    if (activeType.value) return '대표 유형';
+    if (s.profile?.candidateBodyTypes?.length) return '피팅 유형 선택';
+    return labels[s.profile?.analysisStatus];
+});
+const fittingOptions = computed(() =>
+    s.profile?.recommendedBodyType ? Object.keys(types) : s.profile?.candidateBodyTypes || [],
+);
+const analyzedAtFormatter = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+});
+const analyzedAtLabel = computed(() => {
+    const timestamp = s.profile?.analyzedAt;
+    if (!timestamp) return '—';
+
+    const hasOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(timestamp);
+    const date = new Date(hasOffset ? timestamp : timestamp + 'Z');
+    return Number.isNaN(date.getTime()) ? '—' : analyzedAtFormatter.format(date);
+});
 let timer;
+async function selectFittingType(type) {
+    if (busy.value) return;
+    busy.value = true;
+    error.value = '';
+    try {
+        s.profile = await api.selectFittingType(type);
+    } catch (e) {
+        error.value = e.message;
+    } finally {
+        busy.value = false;
+    }
+}
 async function refresh() {
     if (busy.value) return;
     busy.value = true;
@@ -56,7 +95,7 @@ onUnmounted(() => clearInterval(timer));
     <div v-else class="aa-body-result">
         <section class="aa-profile-hero">
             <p class="eyebrow">YOUR BODY TYPE</p>
-            <span class="badge">{{ labels[s.profile.analysisStatus] }}</span>
+            <span class="badge">{{ resultLabel }}</span>
             <div class="aa-silhouette">
                 <svg viewBox="0 0 100 160" fill="none" stroke="currentColor" stroke-width="1.3">
                     <circle cx="50" cy="17" r="12" />
@@ -65,32 +104,32 @@ onUnmounted(() => clearInterval(timer));
                     />
                 </svg>
             </div>
-            <h2>{{ types[s.profile.bodyType] || '유형 미확정' }}</h2>
-            <p class="aa-profile-english">{{ s.profile.bodyType || '—' }}</p>
+            <h2>{{ types[activeType] || resultLabel }}</h2>
+            <p class="aa-profile-english">{{ activeType || '—' }}</p>
         </section>
         <section class="aa-profile-detail">
             <span v-if="s.profile.analysisStatus === 'PROCESSING'" class="spinner" />
-            <h3>{{ labels[s.profile.analysisStatus] }}</h3>
+            <h3>{{ resultLabel }}</h3>
             <p class="muted">
                 {{ s.profile.analysisText || '분석 상태에 따라 결과가 표시됩니다.' }}
             </p>
-            <div class="row wrap aa-tag-row">
-                <span v-for="tag in s.profile.bodyTags || []" :key="tag" class="badge">{{
-                    tag
-                }}</span>
+            <div v-if="fittingOptions.length" class="button-row">
+                <button
+                    v-for="type in fittingOptions"
+                    :key="type"
+                    class="btn"
+                    :class="{ 'btn-primary': type === activeType }"
+                    :aria-pressed="type === activeType"
+                    :disabled="busy"
+                    @click="selectFittingType(type)"
+                >
+                    {{ types[type] }}
+                </button>
             </div>
             <dl class="aa-profile-dl">
                 <div>
-                    <dt>설문 버전</dt>
-                    <dd>{{ s.profile.surveyVersion }}</dd>
-                </div>
-                <div>
-                    <dt>판정 버전</dt>
-                    <dd>{{ s.profile.classificationVersion || '—' }}</dd>
-                </div>
-                <div>
                     <dt>분석 일시</dt>
-                    <dd>{{ s.profile.analyzedAt || '—' }}</dd>
+                    <dd>{{ analyzedAtLabel }}</dd>
                 </div>
             </dl>
             <div class="button-row">

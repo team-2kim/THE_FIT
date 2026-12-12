@@ -10,8 +10,17 @@ import PageHead from '../components/PageHead.vue';
 const shop = useShop();
 const router = useRouter();
 const step = ref(0);
-const answers = reactive({ ...shop.profile?.surveyAnswers });
+const answers = reactive(
+    shop.profile?.surveyVersion === 2 ? { ...shop.profile.surveyAnswers } : {},
+);
 const busy = ref(false);
+function toggleUnknown(questionId, checked) {
+    if (checked) {
+        answers[questionId] = 'UNKNOWN';
+    } else {
+        delete answers[questionId];
+    }
+}
 const error = ref('');
 
 async function next() {
@@ -44,7 +53,7 @@ async function next() {
     <PageHead
         eyebrow="YOUR PERSONAL PROFILE"
         title="Find your body type"
-        subtitle="7가지 질문을 통해 나의 체형을 알아보세요."
+        subtitle="14개 문항으로 나의 체형을 알아보세요."
     />
 
     <div class="aa-survey-layout">
@@ -59,16 +68,17 @@ async function next() {
         <section class="aa-survey-content">
             <div class="row between small muted">
                 <span>QUESTION {{ step + 1 }}</span>
-                <span>{{ Object.keys(answers).length }} / 7</span>
+                <span>{{ Object.keys(answers).length }} / {{ questions.length }}</span>
             </div>
             <progress class="aa-survey-progress" :value="step + 1" :max="questions.length" />
 
             <fieldset class="aa-question">
                 <legend>{{ questions[step].title }}</legend>
-                <p class="help">{{ questions[step].help }}</p>
                 <div class="aa-choice-list">
                     <label
-                        v-for="option in questions[step].options"
+                        v-for="option in questions[step].options.filter(
+                            ({ value }) => value !== 'UNKNOWN',
+                        )"
                         :key="option.value"
                         class="aa-choice"
                         :class="{
@@ -84,6 +94,14 @@ async function next() {
                         {{ option.label }}
                     </label>
                 </div>
+                <label class="aa-choice-unknown">
+                    <input
+                        type="checkbox"
+                        :checked="answers[questions[step].id] === 'UNKNOWN'"
+                        @change="toggleUnknown(questions[step].id, $event.target.checked)"
+                    />
+                    {{ questions[step].options.find(({ value }) => value === 'UNKNOWN').label }}
+                </label>
             </fieldset>
 
             <div class="row between aa-survey-actions">
@@ -93,10 +111,22 @@ async function next() {
                     :disabled="!answers[questions[step].id] || busy"
                     @click="next"
                 >
-                    {{ busy ? '제출 중' : step === 6 ? '분석 요청' : '다음' }}
+                    {{ busy ? '제출 중' : step === questions.length - 1 ? '분석 요청' : '다음' }}
                 </button>
             </div>
             <p v-if="error" class="error-text">{{ error }}</p>
         </section>
     </div>
 </template>
+
+<style scoped>
+.aa-choice-unknown {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+    padding: 1rem 0;
+    border-top: 1px solid #ddd;
+    cursor: pointer;
+}
+</style>

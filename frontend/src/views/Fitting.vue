@@ -149,7 +149,9 @@ function select(p) {
                 <p v-if="!chosen.length" class="help">왼쪽에서 상품을 선택하세요.</p>
                 <div class="fitting-advice">
                     <h3>내 체형 프로필</h3>
-                    <p>{{ s.profile?.bodyType || '분석 결과 없음' }}</p>
+                    <p>
+                        {{ s.profile?.fittingBodyType || s.profile?.bodyType || '분석 결과 없음' }}
+                    </p>
                     <RouterLink to="/profile">프로필 확인 →</RouterLink>
                 </div>
                 <p class="notice">
