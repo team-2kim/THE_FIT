@@ -58,12 +58,15 @@ const real = {
         request(
             '/members/me/body-profile',
             json('PUT', {
-                surveyVersion: 1,
+                surveyVersion: 2,
                 surveyAnswers,
             }),
         ),
 
     analyze: () => request('/members/me/body-profile/analysis', json('POST')),
+
+    selectFittingType: (selectedFittingType) =>
+        request('/members/me/body-profile/fitting-type', json('PUT', { selectedFittingType })),
 
     // 전신사진
     photo: () => request('/members/me/images/active'),

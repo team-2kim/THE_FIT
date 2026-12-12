@@ -30,4 +30,9 @@ public interface BodyProfileDao {
             @Param("memberId") Long memberId,
             @Param("requestId") String requestId
     );
+    int updateSelectedFittingType(
+            @Param("memberId") Long memberId,
+            @Param("requestId") String requestId,
+            @Param("selectedFittingType") String selectedFittingType
+    );
 }

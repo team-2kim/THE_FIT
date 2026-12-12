@@ -162,7 +162,7 @@ export const mock = {
         const previous = db.profiles[m.memberId];
         const p = {
             memberId: m.memberId,
-            surveyVersion: 1,
+            surveyVersion: 2,
             surveyAnswers: clone(answers),
             bodyType: null,
             bodyTags: null,
@@ -178,6 +178,20 @@ export const mock = {
         save();
         return clone(p);
     },
+    async analyze() {
+        return this.simulateAnalysis('COMPLETED');
+    },
+    async selectFittingType(selectedFittingType) {
+        const p = db.profiles[auth().memberId];
+        if (!p?.candidateBodyTypes?.includes(selectedFittingType))
+            fail('선택 가능한 유형이 아닙니다.');
+        p.bodyType = selectedFittingType;
+        p.selectedFittingType = selectedFittingType;
+        p.fittingBodyType = selectedFittingType;
+        p.updatedAt = now();
+        save();
+        return clone(p);
+    },
     async simulateAnalysis(status) {
         const m = auth();
         const p = db.profiles[m.memberId];
@@ -186,6 +200,9 @@ export const mock = {
             fail('잘못된 상태');
         p.analysisStatus = status;
         p.bodyType = status === 'COMPLETED' ? 'STRAIGHT' : null;
+        p.fittingBodyType = p.bodyType;
+        p.selectedFittingType = null;
+        p.candidateBodyTypes = status === 'INCONCLUSIVE' ? ['STRAIGHT', 'WAVE'] : [];
         p.bodyTags = status === 'COMPLETED' ? ['데모 태그'] : null;
         p.typeScores = status === 'COMPLETED' ? { STRAIGHT: 3, WAVE: 1, NATURAL: 1 } : null;
         p.analysisText =

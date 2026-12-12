@@ -22,14 +22,16 @@ public record AiBodyAnalysisResponse(
             String analysisText,
             String holdReason,
             String explanationSource,
-            String fallbackReason
+            String fallbackReason,
+            String recommendedBodyType,
+            List<String> candidateBodyTypes
 
     ) {
     }
 
     public record TypeScore(
 
-            Integer score,
+            Number score,
             Integer maxScore,
             Double normalizedScore,
             Integer exclusiveEvidenceCount

@@ -289,7 +289,9 @@ class BodyAnalysisServiceTest {
                     undetermined ? "TEMPLATE" : "GEMINI",
                     undetermined
                             ? "ANALYSIS_UNDETERMINED"
-                            : null
+                            : null,
+                    null,
+                    null
             );
         });
     }

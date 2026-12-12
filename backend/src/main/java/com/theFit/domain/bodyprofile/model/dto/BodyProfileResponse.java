@@ -4,6 +4,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public record BodyProfileResponse(
 
@@ -12,6 +14,10 @@ public record BodyProfileResponse(
         JsonNode surveyAnswers,
 
         String bodyType,
+        String recommendedBodyType,
+        JsonNode candidateBodyTypes,
+        String selectedFittingType,
+        String fittingBodyType,
         JsonNode bodyTags,
         JsonNode typeScores,
         String analysisText,
@@ -33,15 +39,31 @@ public record BodyProfileResponse(
             BodyProfile profile,
             JsonMapper jsonMapper
     ) {
-
         String classificationStatus = null;
-
         if ("COMPLETED".equals(profile.getAnalysisStatus())) {
             classificationStatus =
-                    profile.getBodyType() == null
+                    profile.getBodyType() == null || profile.getHoldReason() != null
                             ? "UNDETERMINED"
                             : "DETERMINED";
         }
+
+        JsonNode typeScores = parseJson(profile.getTypeScores(), jsonMapper);
+        List<String> candidates = new ArrayList<>();
+        String recommendedBodyType = null;
+        String selectedFittingType = null;
+        if ("UNDETERMINED".equals(classificationStatus)
+                && Integer.valueOf(2).equals(profile.getSurveyVersion())) {
+            selectedFittingType = profile.getBodyType();
+            List<String> leaders = findLeaders(typeScores);
+            if ("INSUFFICIENT_EXCLUSIVE_EVIDENCE".equals(profile.getHoldReason())
+                    && leaders.size() == 1) {
+                recommendedBodyType = leaders.getFirst();
+            } else {
+                candidates = leaders;
+            }
+        }
+        String fittingBodyType = profile.getBodyType() == null
+                ? recommendedBodyType : profile.getBodyType();
 
         return new BodyProfileResponse(
 
@@ -53,14 +75,16 @@ public record BodyProfileResponse(
                 ),
 
                 profile.getBodyType(),
+                recommendedBodyType,
+                jsonMapper.valueToTree(candidates),
+                selectedFittingType,
+                fittingBodyType,
 
                 parseJson(
                         profile.getBodyTags(), jsonMapper
                 ),
 
-                parseJson(
-                        profile.getTypeScores(), jsonMapper
-                ),
+                typeScores,
 
                 profile.getAnalysisText(),
                 profile.getClassificationVersion(),
@@ -75,6 +99,33 @@ public record BodyProfileResponse(
                 profile.getCreatedAt(),
                 profile.getUpdatedAt()
         );
+    }
+
+    private static List<String> findLeaders(JsonNode scores) {
+        List<String> leaders = new ArrayList<>();
+        if (scores == null) {
+            return leaders;
+        }
+        double bestPoints = -1;
+        int bestMax = 1;
+        for (String type : List.of("STRAIGHT", "WAVE", "NATURAL")) {
+            JsonNode score = scores.path(type);
+            int max = score.path("maxScore").asInt();
+            if (max <= 0) {
+                continue;
+            }
+            double points = score.path("score").asDouble();
+            int comparison = Double.compare(points * bestMax, bestPoints * max);
+            if (comparison > 0) {
+                leaders.clear();
+                bestPoints = points;
+                bestMax = max;
+            }
+            if (comparison >= 0) {
+                leaders.add(type);
+            }
+        }
+        return leaders;
     }
 
     private static JsonNode parseJson(

@@ -2,6 +2,7 @@ package com.theFit.domain.bodyprofile.controller;
 
 import com.theFit.domain.bodyprofile.model.dto.BodyProfileRequest;
 import com.theFit.domain.bodyprofile.model.dto.BodyProfileResponse;
+import com.theFit.domain.bodyprofile.model.dto.SelectedFittingTypeRequest;
 import com.theFit.domain.bodyprofile.model.service.BodyProfileService;
 import com.theFit.domain.bodyprofile.model.service.BodyAnalysisService;
 import com.theFit.global.response.ApiResponse;
@@ -60,6 +61,21 @@ public class BodyProfileController {
         return ResponseEntity.ok(
                 ApiResponse.success(
                         bodyAnalysisService.analyze(memberId)
+                )
+        );
+    }
+
+    // 판정 보류시 사용자가 선택하는 체형 저장
+    @PutMapping("/fitting-type")
+    public ResponseEntity<ApiResponse<BodyProfileResponse>> selectFittingType(
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody SelectedFittingTypeRequest request
+    ) {
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        bodyProfileService.selectFittingType(
+                                memberId, request.selectedFittingType()
+                        )
                 )
         );
     }
