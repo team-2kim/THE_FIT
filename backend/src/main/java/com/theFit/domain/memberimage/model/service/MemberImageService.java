@@ -16,5 +16,7 @@ public interface MemberImageService {
 
     MemberImageContent getActiveImageContent(Long memberId);
 
+    MemberImageContent getActiveImageContent(Long memberId, Long imageId);
+
     void deleteActiveImage(Long memberId);
 }

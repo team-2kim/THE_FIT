@@ -133,6 +133,20 @@ public class MemberImageServiceImpl implements MemberImageService {
 
     @Override
     @Transactional
+    public MemberImageContent getActiveImageContent(Long memberId, Long imageId) {
+        lockActiveMember(memberId);
+        MemberImage image = memberImageDao.findActiveImageById(memberId, imageId);
+        if (image == null) {
+            throw new BusinessException(CommonErrorCode.NOT_FOUND);
+        }
+        return new MemberImageContent(
+                memberImageStorage.read(image.getImageKey()),
+                image.getContentType()
+        );
+    }
+
+    @Override
+    @Transactional
     public void deleteActiveImage(Long memberId) {
 
         lockActiveMember(memberId);

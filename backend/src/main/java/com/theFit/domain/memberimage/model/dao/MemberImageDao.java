@@ -18,6 +18,11 @@ public interface MemberImageDao {
             @Param("memberId") Long memberId
     );
 
+    MemberImage findActiveImageById(
+            @Param("memberId") Long memberId,
+            @Param("imageId") Long imageId
+    );
+
     // 전신사진 등록
     int insertImage(MemberImage image);
 
