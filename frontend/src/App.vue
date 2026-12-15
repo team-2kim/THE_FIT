@@ -56,8 +56,9 @@ async function logout() {
             </form>
             <div class="header-account">
                 <RouterLink v-if="isMock" to="/cart">장바구니</RouterLink
-                ><RouterLink v-if="isMock" to="/wishlist"
-                    >♡ 찜 <span v-if="s.member">{{ s.wishlist.length }}</span></RouterLink
+                ><RouterLink to="/wishlist">
+                    ♡ 찜
+                    <span v-if="s.member">{{ s.wishlist.length }}</span> </RouterLink
                 ><template v-if="s.member"
                     ><RouterLink to="/mypage">{{ s.member.nickname }} 님</RouterLink
                     ><button class="text-button" @click="logout">로그아웃</button></template

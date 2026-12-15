@@ -125,7 +125,7 @@ async function changePassword() {
                     착장 보관함
                 </RouterLink>
 
-                <RouterLink v-if="isMock" class="side-link" to="/wishlist"> 찜 상품 </RouterLink>
+                <RouterLink class="side-link" to="/wishlist"> 찜 상품 </RouterLink>
 
                 <RouterLink class="side-link" to="/mypage/withdraw"> 회원탈퇴 </RouterLink>
             </nav>
@@ -239,8 +239,8 @@ async function changePassword() {
                         </p>
                     </div>
 
-                    <div v-if="isMock" class="aa-member-stats">
-                        <RouterLink v-if="isMock" to="/wishlist">
+                    <div class="aa-member-stats">
+                        <RouterLink to="/wishlist">
                             <strong>{{ s.wishlist.length }}</strong>
                             <span>찜 상품</span>
                         </RouterLink>
@@ -276,7 +276,7 @@ async function changePassword() {
                 </div>
 
                 <div class="aa-my-links">
-                    <RouterLink v-if="isMock" to="/wishlist"> 찜 상품 → </RouterLink>
+                    <RouterLink to="/wishlist"> 찜 상품 → </RouterLink>
 
                     <RouterLink v-if="isMock" to="/fitting"> 피팅룸 → </RouterLink>
 

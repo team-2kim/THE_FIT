@@ -77,6 +77,7 @@ export const useShop = defineStore('shop', {
                 optionalResource(api.profile()),
                 optionalResource(api.photo()),
                 optionalResource(api.photoContent()),
+                api.wishlist(),
             ]);
 
             if (
@@ -90,7 +91,7 @@ export const useShop = defineStore('shop', {
 
             this.profile = results[0].status === 'fulfilled' ? results[0].value : null;
 
-            this.photo = results[1].status === 'fulfilled' ? results[1].value : null;
+            this.wishlist = results[3].status === 'fulfilled' ? results[3].value : [];
 
             if (this.photoUrl.startsWith('blob:')) {
                 URL.revokeObjectURL(this.photoUrl);
@@ -159,17 +160,25 @@ export const useShop = defineStore('shop', {
         },
 
         async heart(id) {
-            if (!isMock) {
-                throw new Error('찜 기능은 준비 중입니다.');
-            }
-
             if (!this.member) {
                 throw new Error('로그인이 필요합니다.');
             }
 
-            await api.setWishlist(id, !this.wishlist.some((product) => product.productId === id));
+            const productId = Number(id);
 
-            this.wishlist = await api.wishlist();
+            const liked = this.wishlist.some((product) => product.productId === productId);
+
+            try {
+                await api.setWishlist(productId, !liked);
+
+                this.wishlist = await api.wishlist();
+            } catch (error) {
+                if (error.status === 401) {
+                    this.clear();
+                }
+
+                throw error;
+            }
         },
 
         async refreshProducts() {

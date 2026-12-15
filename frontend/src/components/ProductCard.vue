@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue';
 import { useShop } from '../store.js';
 import { useRouter, useRoute } from 'vue-router';
-import { isMock } from '../api/index.js';
+
 const props = defineProps({ product: Object });
 const s = useShop(),
     r = useRouter(),
@@ -31,7 +31,6 @@ async function toggle() {
                     :alt="product.productName"
                     loading="lazy" /></RouterLink
             ><button
-                v-if="isMock"
                 class="icon-btn heart-btn"
                 :aria-label="liked ? '찜 해제' : '찜 등록'"
                 :aria-pressed="liked"
