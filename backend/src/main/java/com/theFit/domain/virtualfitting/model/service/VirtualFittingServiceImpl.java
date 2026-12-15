@@ -14,6 +14,7 @@ import com.theFit.domain.virtualfitting.model.dto.VirtualFittingProduct;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingRequestItem;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingResponse;
+import com.theFit.domain.virtualfitting.model.VirtualFittingQueueCapacity;
 import com.theFit.domain.virtualfitting.storage.VirtualFittingImageStorage;
 import com.theFit.domain.virtualfitting.storage.VirtualFittingResultStorage;
 import com.theFit.global.exception.BusinessException;
@@ -121,6 +122,15 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
         );
         if (duplicate != null) {
             return duplicate;
+        }
+
+        // Serialize only the admission check and inserts so concurrent members cannot exceed the cap.
+        if (virtualFittingDao.lockAdmissionGate() == null) {
+            throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+        }
+        if (virtualFittingDao.countActiveFittings()
+                >= VirtualFittingQueueCapacity.MAX_ACTIVE_JOBS) {
+            throw new BusinessException(VirtualFittingErrorCode.VIRTUAL_FITTING_QUEUE_FULL);
         }
 
         VirtualFittingRecord fitting = new VirtualFittingRecord();

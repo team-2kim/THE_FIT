@@ -13,8 +13,9 @@ import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MultiValueMap;
@@ -29,7 +30,9 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -45,6 +48,9 @@ public class VirtualFittingAiClient {
 
     private static final String ENDPOINT = "/internal/v1/virtual-fittings";
     private static final int MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+    private static final int MAX_AI_ERROR_BODY_SIZE = 64 * 1024;
+    private static final int MAX_IMAGE_DIMENSION = 8192;
+    private static final long MAX_IMAGE_PIXELS = 40_000_000L;
     private static final Set<String> SUPPORTED_IMAGE_TYPES = Set.of(
             MediaType.IMAGE_JPEG_VALUE,
             MediaType.IMAGE_PNG_VALUE,
@@ -67,15 +73,35 @@ public class VirtualFittingAiClient {
         List<GarmentCategory> categories = validateRequest(request);
         MultiValueMap<String, ?> multipart = buildMultipart(request, categories);
 
-        ResponseEntity<byte[]> response;
+        AiResponse response;
         try {
             response = restClient.post()
                     .uri(ENDPOINT)
                     .contentType(MediaType.MULTIPART_FORM_DATA)
                     .accept(MediaType.IMAGE_JPEG, MediaType.APPLICATION_JSON)
                     .body(multipart)
-                    .retrieve()
-                    .toEntity(byte[].class);
+                    .exchange((httpRequest, clientResponse) -> {
+                        HttpStatusCode status = clientResponse.getStatusCode();
+                        HttpHeaders headers = new HttpHeaders();
+                        headers.putAll(clientResponse.getHeaders());
+                        if (status.isError()) {
+                            return new AiResponse(
+                                    status.value(),
+                                    headers,
+                                    readPrefix(clientResponse.getBody(), MAX_AI_ERROR_BODY_SIZE),
+                                    false
+                            );
+                        }
+                        if (headers.getContentLength() > MAX_IMAGE_SIZE) {
+                            return new AiResponse(status.value(), headers, null, true);
+                        }
+                        return new AiResponse(
+                                status.value(),
+                                headers,
+                                readBounded(clientResponse.getBody(), MAX_IMAGE_SIZE),
+                                false
+                        );
+                    });
         } catch (ResourceAccessException e) {
             if (isTimeout(e)) {
                 throw new BusinessException(
@@ -87,6 +113,8 @@ public class VirtualFittingAiClient {
             );
         } catch (RestClientResponseException e) {
             throw translateAiError(e);
+        } catch (ResponseTooLargeException e) {
+            throw new BusinessException(VirtualFittingErrorCode.FITTING_IMAGE_TOO_LARGE);
         } catch (RestClientException e) {
             log.warn("가상 피팅 AI 요청 처리 실패. cause={}", e.getClass().getSimpleName());
             throw new BusinessException(
@@ -206,12 +234,19 @@ public class VirtualFittingAiClient {
 
     private VirtualFittingAiResult validateResponse(
             VirtualFittingAiRequest request,
-            ResponseEntity<byte[]> response
+            AiResponse response
     ) {
-        byte[] imageBytes = response.getBody();
-        String responseRequestId = response.getHeaders().getFirst("X-Request-Id");
-        String modelVersion = response.getHeaders().getFirst("X-Model-Version");
-        MediaType contentType = response.getHeaders().getContentType();
+        if (response.tooLarge()) {
+            throw new BusinessException(VirtualFittingErrorCode.FITTING_IMAGE_TOO_LARGE);
+        }
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw translateAiError(response.statusCode(), response.body());
+        }
+
+        byte[] imageBytes = response.body();
+        String responseRequestId = response.headers().getFirst("X-Request-Id");
+        String modelVersion = response.headers().getFirst("X-Model-Version");
+        MediaType contentType = response.headers().getContentType();
 
         if (imageBytes == null || imageBytes.length == 0
                 || !request.requestId().equals(responseRequestId)
@@ -247,6 +282,14 @@ public class VirtualFittingAiClient {
                     return false;
                 }
                 reader.setInput(input, true, true);
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if (width <= 0 || height <= 0
+                        || width > MAX_IMAGE_DIMENSION
+                        || height > MAX_IMAGE_DIMENSION
+                        || (long) width * height > MAX_IMAGE_PIXELS) {
+                    return false;
+                }
                 return reader.read(0) != null;
             } finally {
                 reader.dispose();
@@ -257,8 +300,14 @@ public class VirtualFittingAiClient {
     }
 
     private BusinessException translateAiError(RestClientResponseException exception) {
-        int statusCode = exception.getStatusCode().value();
-        String aiCode = extractAiErrorCode(exception.getResponseBodyAsByteArray());
+        return translateAiError(
+                exception.getStatusCode().value(),
+                exception.getResponseBodyAsByteArray()
+        );
+    }
+
+    private BusinessException translateAiError(int statusCode, byte[] responseBody) {
+        String aiCode = extractAiErrorCode(responseBody);
         VirtualFittingErrorCode errorCode = switch (aiCode == null ? "" : aiCode) {
             case "INVALID_REQUEST" -> VirtualFittingErrorCode.INVALID_VIRTUAL_FITTING_REQUEST;
             case "INVALID_IMAGE" -> VirtualFittingErrorCode.INVALID_FITTING_IMAGE;
@@ -313,6 +362,41 @@ public class VirtualFittingAiClient {
         }
     }
 
+    private byte[] readBounded(InputStream input, int maximumBytes) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream(
+                Math.min(maximumBytes, 64 * 1024)
+        );
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        while (true) {
+            int allowedRead = Math.min(buffer.length, maximumBytes - total + 1);
+            int read = input.read(buffer, 0, allowedRead);
+            if (read < 0) {
+                return output.toByteArray();
+            }
+            if (total + read > maximumBytes) {
+                throw new ResponseTooLargeException();
+            }
+            output.write(buffer, 0, read);
+            total += read;
+        }
+    }
+
+    private byte[] readPrefix(InputStream input, int maximumBytes) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream(maximumBytes);
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        while (total < maximumBytes) {
+            int read = input.read(buffer, 0, Math.min(buffer.length, maximumBytes - total));
+            if (read < 0) {
+                break;
+            }
+            output.write(buffer, 0, read);
+            total += read;
+        }
+        return output.toByteArray();
+    }
+
     private boolean isTimeout(Throwable exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof SocketTimeoutException || cause instanceof TimeoutException) {
@@ -340,5 +424,11 @@ public class VirtualFittingAiClient {
     }
 
     private record AiErrorDetail(String code, String message) {
+    }
+
+    private record AiResponse(int statusCode, HttpHeaders headers, byte[] body, boolean tooLarge) {
+    }
+
+    private static final class ResponseTooLargeException extends RuntimeException {
     }
 }

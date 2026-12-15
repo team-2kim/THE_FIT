@@ -33,7 +33,7 @@ public class VirtualFittingController {
 
     @Operation(
             summary = "AI 가상 피팅 생성 요청",
-            description = "선택 상품을 검증하고 비동기 피팅 작업을 접수합니다. 같은 회원의 동일 조합 작업이 진행 중이면 기존 요청을 반환합니다."
+            description = "선택 상품을 검증하고 비동기 피팅 작업을 접수합니다. 같은 회원의 동일 조합 작업이 진행 중이면 기존 요청을 반환하며, 활성 작업이 10개면 새 요청을 제한합니다."
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "202", description = "요청 접수(PENDING)"),
@@ -42,6 +42,7 @@ public class VirtualFittingController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "전신사진, 상품 또는 상품 이미지 없음"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "판매 중단 또는 품절 상품"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "422", description = "지원하지 않는 의류 분류 또는 상품 조합"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "활성 피팅 작업 10개 도달, 잠시 후 재시도 필요"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", description = "회원 결과 S3 버킷 미설정 또는 서버 오류")
     })
     @PostMapping

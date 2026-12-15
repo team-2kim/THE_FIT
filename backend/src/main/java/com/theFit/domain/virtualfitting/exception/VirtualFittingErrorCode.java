@@ -65,6 +65,12 @@ public enum VirtualFittingErrorCode implements ErrorCode {
             "가상 피팅 작업을 처리할 수 없습니다."
     ),
 
+    VIRTUAL_FITTING_QUEUE_FULL(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "VIRTUAL_FITTING_QUEUE_FULL",
+            "가상 피팅 처리 대기 요청이 많습니다. 잠시 후 다시 시도해 주세요."
+    ),
+
     FITTING_RESULT_UPLOAD_FAILED(
             HttpStatus.BAD_GATEWAY,
             "FITTING_RESULT_UPLOAD_FAILED",

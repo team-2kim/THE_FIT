@@ -58,6 +58,8 @@ class VirtualFittingServiceImplTest {
         when(memberImageDao.lockActiveMember(7L)).thenReturn(7L);
         when(memberImageDao.findActiveImage(7L)).thenReturn(personImage(11L));
         when(fittingDao.findActiveRequestItems(7L)).thenReturn(List.of());
+        when(fittingDao.lockAdmissionGate()).thenReturn(1L);
+        when(fittingDao.countActiveFittings()).thenReturn(0);
         when(fittingDao.insert(any(VirtualFittingRecord.class))).thenAnswer(invocation -> {
             ((VirtualFittingRecord) invocation.getArgument(0)).setFittingId(501L);
             return 1;
@@ -195,6 +197,20 @@ class VirtualFittingServiceImplTest {
 
         assertEquals(400L, response.fittingId());
         assertEquals("PROCESSING", response.status());
+        verify(fittingDao, never()).insert(any());
+    }
+
+    @Test
+    void rejectsNewRequestWhenBoundedBacklogIsFull() {
+        when(productDao.findVirtualFittingCandidates(List.of(101L)))
+                .thenReturn(List.of(candidate(101L, "T_SHIRT")));
+        when(fittingDao.countActiveFittings()).thenReturn(10);
+
+        assertCode(VirtualFittingErrorCode.VIRTUAL_FITTING_QUEUE_FULL,
+                () -> service.create(7L, new CreateVirtualFittingRequest(List.of(101L))));
+
+        verify(fittingDao).lockAdmissionGate();
+        verify(fittingDao).countActiveFittings();
         verify(fittingDao, never()).insert(any());
     }
 

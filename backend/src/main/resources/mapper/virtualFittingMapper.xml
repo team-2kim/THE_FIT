@@ -116,6 +116,21 @@
         LIMIT #{limit}
     </select>
 
+    <select id="lockAdmissionGate" resultType="long">
+        SELECT member_id
+        FROM members
+        ORDER BY member_id ASC
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <select id="countActiveFittings" resultType="int">
+        SELECT COUNT(*)
+        FROM virtual_fittings
+        WHERE fitting_status IN ('PENDING', 'PROCESSING')
+          AND deleted_at IS NULL
+    </select>
+
     <update id="claimPending">
         UPDATE virtual_fittings
         SET fitting_status = 'PROCESSING',

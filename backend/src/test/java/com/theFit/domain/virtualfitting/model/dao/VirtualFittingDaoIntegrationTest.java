@@ -121,6 +121,18 @@ class VirtualFittingDaoIntegrationTest {
         assertEquals("FITTING_PROCESS_INTERRUPTED", failed.getErrorCode());
     }
 
+    @Test
+    void admissionGateSerializesActiveCountAndFindsNewPendingRequest() {
+        Long memberId = createMember();
+        Long imageId = insertMemberImage(memberId);
+        int activeBeforeInsert = virtualFittingDao.countActiveFittings();
+
+        assertNotNull(virtualFittingDao.lockAdmissionGate());
+        insertFitting(memberId, imageId);
+
+        assertEquals(activeBeforeInsert + 1, virtualFittingDao.countActiveFittings());
+    }
+
     private Long createMember() {
         Member member = new Member();
         member.setEmail(UUID.randomUUID() + "@example.com");

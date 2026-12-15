@@ -30,6 +30,10 @@ public interface VirtualFittingDao {
             @Param("memberId") Long memberId
     );
 
+    Long lockAdmissionGate();
+
+    int countActiveFittings();
+
     List<Long> findPendingFittingIds(@Param("limit") int limit);
 
     int claimPending(@Param("fittingId") Long fittingId);
