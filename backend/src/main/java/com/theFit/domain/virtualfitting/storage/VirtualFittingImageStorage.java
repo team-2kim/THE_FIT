@@ -30,13 +30,17 @@ public class VirtualFittingImageStorage {
     @Value("${app.storage.s3.bucket}")
     private String bucket;
 
-    public byte[] downloadProductImage(String imageKey) {
-
+    public void assertConfigured() {
         if (bucket == null || bucket.isBlank()) {
             throw new BusinessException(
                     VirtualFittingErrorCode.FITTING_STORAGE_NOT_CONFIGURED
             );
         }
+    }
+
+    public byte[] downloadProductImage(String imageKey) {
+
+        assertConfigured();
 
         if (imageKey == null || imageKey.isBlank()) {
             throw new BusinessException(
