@@ -220,6 +220,20 @@ class MemberImageServiceImplTest {
     }
 
     @Test
+    @DisplayName("피팅에 연결된 사진 ID가 더 이상 활성 사진이 아니면 다른 사진을 반환하지 않음")
+    void getImageContentByIdDoesNotSubstituteCurrentImage() {
+        when(dao.findActiveImageById(MEMBER_ID, 99L)).thenReturn(null);
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> service.getActiveImageContent(MEMBER_ID, 99L)
+        );
+
+        assertEquals(CommonErrorCode.NOT_FOUND, exception.getErrorCode());
+        verify(storage, never()).read(anyString());
+    }
+
+    @Test
     @DisplayName("전신사진 삭제 시 커밋 후 원본 파일 제거")
     void deleteImageSuccess() {
 

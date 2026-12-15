@@ -56,11 +56,14 @@ public class MemberImageController {
     // 활성 전신사진 원본 조회
     @GetMapping("/active/content")
     public ResponseEntity<ByteArrayResource> getActiveImageContent(
-            @AuthenticationPrincipal Long memberId
+            @AuthenticationPrincipal Long memberId,
+            @RequestParam(required = false) Long imageId
     ) {
 
         MemberImageContent content =
-                memberImageService.getActiveImageContent(memberId);
+                imageId == null
+                        ? memberImageService.getActiveImageContent(memberId)
+                        : memberImageService.getActiveImageContent(memberId, imageId);
 
         return ResponseEntity.ok()
                 .contentType(

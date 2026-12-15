@@ -47,6 +47,48 @@ public enum VirtualFittingErrorCode implements ErrorCode {
             "상품 이미지를 불러오지 못했습니다."
     ),
 
+    INVALID_GARMENT_COMBINATION(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "INVALID_GARMENT_COMBINATION",
+            "선택한 상품 조합은 가상 피팅을 지원하지 않습니다."
+    ),
+
+    VIRTUAL_FITTING_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "VIRTUAL_FITTING_NOT_FOUND",
+            "가상 피팅 결과를 찾을 수 없습니다."
+    ),
+
+    FITTING_PROCESSING_UNAVAILABLE(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "FITTING_PROCESSING_UNAVAILABLE",
+            "가상 피팅 작업을 처리할 수 없습니다."
+    ),
+
+    VIRTUAL_FITTING_QUEUE_FULL(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "VIRTUAL_FITTING_QUEUE_FULL",
+            "가상 피팅 처리 대기 요청이 많습니다. 잠시 후 다시 시도해 주세요."
+    ),
+
+    FITTING_RESULT_UPLOAD_FAILED(
+            HttpStatus.BAD_GATEWAY,
+            "FITTING_RESULT_UPLOAD_FAILED",
+            "가상 피팅 결과를 저장하지 못했습니다."
+    ),
+
+    FITTING_RESULT_URL_FAILED(
+            HttpStatus.BAD_GATEWAY,
+            "FITTING_RESULT_URL_FAILED",
+            "가상 피팅 결과 URL을 생성하지 못했습니다."
+    ),
+
+    FITTING_PROCESS_INTERRUPTED(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "FITTING_PROCESS_INTERRUPTED",
+            "서버 재시작 또는 처리 지연으로 가상 피팅이 중단되었습니다."
+    ),
+
     INVALID_FITTING_IMAGE(
             HttpStatus.UNPROCESSABLE_ENTITY,
             "INVALID_FITTING_IMAGE",

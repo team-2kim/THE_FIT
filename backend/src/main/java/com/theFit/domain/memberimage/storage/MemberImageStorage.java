@@ -143,9 +143,18 @@ public class MemberImageStorage {
 
         try {
 
+            Path target = resolve(imageKey);
+            if (Files.size(target) > MAX_FILE_SIZE) {
+                throw new BusinessException(MemberImageErrorCode.FILE_TOO_LARGE);
+            }
+
             return Files.readAllBytes(
-                    resolve(imageKey)
+                    target
             );
+
+        } catch (BusinessException e) {
+
+            throw e;
 
         } catch (IOException e) {
 

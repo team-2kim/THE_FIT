@@ -170,4 +170,29 @@
 
     </select>
 
+    <!-- 가상 피팅 요청 상품 일괄 검증 및 대표 이미지 조회 -->
+    <select id="findVirtualFittingCandidates"
+            resultType="com.theFit.domain.product.model.dto.VirtualFittingProductCandidate">
+
+        SELECT p.product_id,
+               p.product_name,
+               p.price,
+               p.status,
+               p.stock_quantity,
+               c.category_code,
+               pi.image_url AS image_key
+        FROM products p
+        JOIN categories c ON c.category_id = p.category_id
+        LEFT JOIN product_images pi
+               ON pi.product_id = p.product_id
+              AND pi.display_order = 0
+        WHERE p.product_id IN
+        <foreach collection="productIds" item="productId"
+                 open="(" separator="," close=")">
+            #{productId}
+        </foreach>
+        FOR SHARE
+
+    </select>
+
 </mapper>

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -22,7 +23,9 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -122,6 +125,67 @@ class VirtualFittingAiClientTest {
     void rejectInvalidJpegBytes() {
         server.expect(requestTo(URL))
                 .andRespond(withSuccess(new byte[]{1, 2, 3}, MediaType.IMAGE_JPEG)
+                        .header("X-Request-Id", REQUEST_ID)
+                        .header("X-Model-Version", "VTO_V1"));
+
+        assertError(
+                VirtualFittingErrorCode.AI_INVALID_RESPONSE,
+                () -> client.generate(request())
+        );
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("Content-Length가 10 MiB를 넘으면 응답 본문을 읽기 전에 거부")
+    void rejectOversizedDeclaredResponseBeforeReadingBody() {
+        AtomicInteger bytesRead = new AtomicInteger();
+        server.expect(requestTo(URL)).andRespond(request -> {
+            MockClientHttpResponse response = new MockClientHttpResponse(
+                    syntheticStream(bytesRead), HttpStatus.OK
+            );
+            response.getHeaders().setContentType(MediaType.IMAGE_JPEG);
+            response.getHeaders().setContentLength(10L * 1024 * 1024 + 1);
+            response.getHeaders().set("X-Request-Id", REQUEST_ID);
+            response.getHeaders().set("X-Model-Version", "VTO_V1");
+            return response;
+        });
+
+        assertError(
+                VirtualFittingErrorCode.FITTING_IMAGE_TOO_LARGE,
+                () -> client.generate(request())
+        );
+        assertEquals(0, bytesRead.get());
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("Content-Length가 없어도 스트리밍 중 10 MiB 초과 응답을 거부")
+    void rejectOversizedResponseWithoutContentLength() {
+        AtomicInteger bytesRead = new AtomicInteger();
+        server.expect(requestTo(URL)).andRespond(request -> {
+            MockClientHttpResponse response = new MockClientHttpResponse(
+                    syntheticStream(bytesRead), HttpStatus.OK
+            );
+            assertEquals(-1, response.getHeaders().getContentLength());
+            response.getHeaders().setContentType(MediaType.IMAGE_JPEG);
+            response.getHeaders().set("X-Request-Id", REQUEST_ID);
+            response.getHeaders().set("X-Model-Version", "VTO_V1");
+            return response;
+        });
+
+        assertError(
+                VirtualFittingErrorCode.FITTING_IMAGE_TOO_LARGE,
+                () -> client.generate(request())
+        );
+        assertEquals(10 * 1024 * 1024 + 1, bytesRead.get());
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("JPEG 해상도가 허용 한도를 넘으면 디코딩 전에 거부")
+    void rejectExcessiveJpegDimensions() throws IOException {
+        server.expect(requestTo(URL))
+                .andRespond(withSuccess(jpeg(8193, 1), MediaType.IMAGE_JPEG)
                         .header("X-Request-Id", REQUEST_ID)
                         .header("X-Model-Version", "VTO_V1"));
 
@@ -270,10 +334,31 @@ class VirtualFittingAiClientTest {
     }
 
     private byte[] jpeg() throws IOException {
-        BufferedImage image = new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB);
+        return jpeg(2, 2);
+    }
+
+    private byte[] jpeg(int width, int height) throws IOException {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ImageIO.write(image, "jpg", output);
         return output.toByteArray();
+    }
+
+    private InputStream syntheticStream(AtomicInteger bytesRead) {
+        return new InputStream() {
+            @Override
+            public int read() {
+                bytesRead.incrementAndGet();
+                return 0;
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) {
+                bytesRead.addAndGet(length);
+                java.util.Arrays.fill(buffer, offset, offset + length, (byte) 0);
+                return length;
+            }
+        };
     }
 
     private void assertError(VirtualFittingErrorCode expected, Runnable action) {
