@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.virtualfitting.model.dao.VirtualFittingDao">
+
+    <resultMap id="fittingResultMap"
+               type="com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord">
+        <id property="fittingId" column="fitting_id"/>
+        <result property="memberId" column="member_id"/>
+        <result property="imageId" column="image_id"/>
+        <result property="requestId" column="request_id"/>
+        <result property="status" column="fitting_status"/>
+        <result property="resultImageKey" column="result_image_key"/>
+        <result property="modelVersion" column="model_version"/>
+        <result property="isSaved" column="is_saved"/>
+        <result property="errorCode" column="error_code"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="completedAt" column="completed_at"/>
+    </resultMap>
+
+    <resultMap id="fittingProductResultMap"
+               type="com.theFit.domain.virtualfitting.model.dto.VirtualFittingProduct">
+        <id property="productId" column="product_id"/>
+        <result property="fittingId" column="fitting_id"/>
+        <result property="garmentCategory" column="garment_category"/>
+        <result property="displayOrder" column="display_order"/>
+        <result property="productName" column="product_name"/>
+        <result property="price" column="price"/>
+        <result property="imageKey" column="image_key"/>
+        <result property="categoryCode" column="category_code"/>
+        <result property="status" column="status"/>
+        <result property="stockQuantity" column="stock_quantity"/>
+    </resultMap>
+
+    <insert id="insert"
+            parameterType="com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord"
+            useGeneratedKeys="true" keyProperty="fittingId" keyColumn="fitting_id">
+        INSERT INTO virtual_fittings (
+            member_id, image_id, request_id, fitting_status
+        ) VALUES (
+            #{memberId}, #{imageId}, #{requestId}, 'PENDING'
+        )
+    </insert>
+
+    <insert id="insertProducts">
+        INSERT INTO virtual_fitting_products (
+            fitting_id, product_id, garment_category, display_order
+        ) VALUES
+        <foreach collection="products" item="product" separator=",">
+            (#{product.fittingId}, #{product.productId},
+             #{product.garmentCategory}, #{product.displayOrder})
+        </foreach>
+    </insert>
+
+    <select id="findByMemberAndId" resultMap="fittingResultMap">
+        SELECT *
+        FROM virtual_fittings
+        WHERE fitting_id = #{fittingId}
+          AND member_id = #{memberId}
+          AND deleted_at IS NULL
+    </select>
+
+    <select id="findById" resultMap="fittingResultMap">
+        SELECT *
+        FROM virtual_fittings
+        WHERE fitting_id = #{fittingId}
+          AND deleted_at IS NULL
+    </select>
+
+    <!-- 상품 판매 상태를 필터링하지 않아 과거 fitting의 상품이 빠지지 않도록 한다. -->
+    <select id="findProductsByFittingId" resultMap="fittingProductResultMap">
+        SELECT vfp.fitting_id,
+               vfp.product_id,
+               vfp.garment_category,
+               vfp.display_order,
+               p.product_name,
+               p.price,
+               pi.image_url AS image_key,
+               c.category_code,
+               p.status,
+               p.stock_quantity
+        FROM virtual_fitting_products vfp
+        JOIN products p ON p.product_id = vfp.product_id
+        JOIN categories c ON c.category_id = p.category_id
+        LEFT JOIN product_images pi
+               ON pi.product_id = p.product_id
+              AND pi.display_order = 0
+        WHERE vfp.fitting_id = #{fittingId}
+        ORDER BY vfp.display_order ASC
+    </select>
+
+    <select id="findActiveRequestItems" resultType="com.theFit.domain.virtualfitting.model.dto.VirtualFittingRequestItem">
+        SELECT vf.fitting_id,
+               vf.image_id,
+               vf.fitting_status AS status,
+               vf.created_at,
+               vfp.product_id,
+               vfp.display_order
+        FROM virtual_fittings vf
+        JOIN virtual_fitting_products vfp ON vfp.fitting_id = vf.fitting_id
+        WHERE vf.member_id = #{memberId}
+          AND vf.fitting_status IN ('PENDING', 'PROCESSING')
+          AND vf.deleted_at IS NULL
+        ORDER BY vf.fitting_id DESC, vfp.display_order ASC
+        FOR UPDATE
+    </select>
+
+    <select id="findPendingFittingIds" resultType="long">
+        SELECT fitting_id
+        FROM virtual_fittings
+        WHERE fitting_status = 'PENDING'
+          AND deleted_at IS NULL
+        ORDER BY created_at ASC, fitting_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="claimPending">
+        UPDATE virtual_fittings
+        SET fitting_status = 'PROCESSING',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE fitting_id = #{fittingId}
+          AND fitting_status = 'PENDING'
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="markCompleted">
+        UPDATE virtual_fittings
+        SET fitting_status = 'COMPLETED',
+            result_image_key = #{resultImageKey},
+            model_version = #{modelVersion},
+            error_code = NULL,
+            completed_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE fitting_id = #{fittingId}
+          AND fitting_status = 'PROCESSING'
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="markFailed">
+        UPDATE virtual_fittings
+        SET fitting_status = 'FAILED',
+            error_code = #{errorCode},
+            completed_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE fitting_id = #{fittingId}
+          AND fitting_status IN ('PENDING', 'PROCESSING')
+          AND deleted_at IS NULL
+    </update>
+
+    <update id="markStaleFailed">
+        UPDATE virtual_fittings
+        SET fitting_status = 'FAILED',
+            error_code = #{errorCode},
+            completed_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE fitting_status = 'PROCESSING'
+          AND deleted_at IS NULL
+          AND updated_at &lt; DATE_SUB(CURRENT_TIMESTAMP, INTERVAL #{staleMinutes} MINUTE)
+    </update>
+
+</mapper>
