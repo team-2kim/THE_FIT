@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -49,45 +51,96 @@ class VirtualFittingStateAndDispatcherTest {
     }
 
     @Test
-    void queueRejectionMovesAcceptedRequestToFailed() {
+    void queueRejectionLeavesAcceptedRequestPendingForNextDispatch() {
         VirtualFittingDao dao = mock(VirtualFittingDao.class);
         VirtualFittingStateService state = mock(VirtualFittingStateService.class);
         VirtualFittingProcessor processor = mock(VirtualFittingProcessor.class);
-        when(dao.findPendingFittingIds(8)).thenReturn(List.of(501L));
-        when(state.claim(501L)).thenReturn(true);
+        when(dao.findPendingFittingIds(10)).thenReturn(List.of(501L));
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor() {
             @Override
             public void execute(Runnable task) {
                 throw new RejectedExecutionException("full");
             }
         };
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(8);
+        executor.initialize();
         VirtualFittingDispatcher dispatcher = new VirtualFittingDispatcher(
                 dao, state, processor, executor
         );
 
         dispatcher.dispatchPending();
 
-        verify(state).fail(501L,
-                VirtualFittingErrorCode.FITTING_PROCESSING_UNAVAILABLE.getCode());
+        verify(state, never()).claim(501L);
+        verify(state, never()).fail(anyLong(), anyString());
         verifyNoInteractions(processor);
+        executor.shutdown();
     }
 
     @Test
-    void dispatcherDoesNotSubmitAnAlreadyClaimedTask() {
+    void dispatcherClaimsOnlyWhenWorkerStartsAndSkipsDuplicateClaim() {
         VirtualFittingDao dao = mock(VirtualFittingDao.class);
         VirtualFittingStateService state = mock(VirtualFittingStateService.class);
         VirtualFittingProcessor processor = mock(VirtualFittingProcessor.class);
-        when(dao.findPendingFittingIds(8)).thenReturn(List.of(501L));
+        when(dao.findPendingFittingIds(10)).thenReturn(List.of(501L));
         when(state.claim(501L)).thenReturn(false);
-        ThreadPoolTaskExecutor executor = mock(ThreadPoolTaskExecutor.class);
+        CapturingExecutor executor = new CapturingExecutor();
         VirtualFittingDispatcher dispatcher = new VirtualFittingDispatcher(
                 dao, state, processor, executor
         );
 
         dispatcher.dispatchPending();
 
-        verifyNoInteractions(executor, processor);
+        assertEquals(1, executor.tasks.size());
+        verifyNoInteractions(state, processor);
+        executor.tasks.getFirst().run();
+        verify(state).claim(501L);
+        verifyNoInteractions(processor);
         verify(state, never()).fail(anyLong(), anyString());
+        executor.shutdown();
+    }
+
+    @Test
+    void dispatcherProcessesRequestAfterWorkerClaimsIt() {
+        VirtualFittingDao dao = mock(VirtualFittingDao.class);
+        VirtualFittingStateService state = mock(VirtualFittingStateService.class);
+        VirtualFittingProcessor processor = mock(VirtualFittingProcessor.class);
+        when(dao.findPendingFittingIds(10)).thenReturn(List.of(501L));
+        when(state.claim(501L)).thenReturn(true);
+        CapturingExecutor executor = new CapturingExecutor();
+        VirtualFittingDispatcher dispatcher = new VirtualFittingDispatcher(
+                dao, state, processor, executor
+        );
+
+        dispatcher.dispatchPending();
+        verifyNoInteractions(state, processor);
+        executor.tasks.getFirst().run();
+
+        verify(state).claim(501L);
+        verify(processor).process(501L);
+        executor.shutdown();
+    }
+
+    @Test
+    void dispatcherLimitsPendingQueryToAvailableExecutorCapacity() {
+        VirtualFittingDao dao = mock(VirtualFittingDao.class);
+        VirtualFittingStateService state = mock(VirtualFittingStateService.class);
+        ThreadPoolTaskExecutor executor = mock(ThreadPoolTaskExecutor.class);
+        ThreadPoolExecutor threadPoolExecutor = mock(ThreadPoolExecutor.class);
+        BlockingQueue<Runnable> queue = mock(BlockingQueue.class);
+        when(executor.getMaxPoolSize()).thenReturn(2);
+        when(executor.getActiveCount()).thenReturn(1);
+        when(executor.getThreadPoolExecutor()).thenReturn(threadPoolExecutor);
+        when(threadPoolExecutor.getQueue()).thenReturn(queue);
+        when(queue.remainingCapacity()).thenReturn(3);
+        when(dao.findPendingFittingIds(4)).thenReturn(List.of());
+
+        new VirtualFittingDispatcher(
+                dao, state, mock(VirtualFittingProcessor.class), executor
+        ).dispatchPending();
+
+        verify(dao).findPendingFittingIds(4);
     }
 
     @Test
@@ -101,5 +154,21 @@ class VirtualFittingStateAndDispatcherTest {
         dispatcher.failStaleJobs();
 
         verify(state).failStale(20);
+    }
+
+    private static final class CapturingExecutor extends ThreadPoolTaskExecutor {
+        private final List<Runnable> tasks = new java.util.ArrayList<>();
+
+        private CapturingExecutor() {
+            setCorePoolSize(2);
+            setMaxPoolSize(2);
+            setQueueCapacity(8);
+            initialize();
+        }
+
+        @Override
+        public void execute(Runnable task) {
+            tasks.add(task);
+        }
     }
 }
