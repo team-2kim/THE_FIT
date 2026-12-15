@@ -86,7 +86,7 @@ function addCart() {
                 <div class="button-row">
                     <button v-if="isMock" class="btn" :disabled="!p.stockQuantity" @click="addCart">
                         장바구니 담기</button
-                    ><button v-if="isMock" class="btn" :disabled="busy" @click="heart()">
+                    ><button class="btn" :disabled="busy" @click="heart()">
                         {{ liked ? '♥ 찜 해제' : '♡ 찜하기' }}</button
                     ><button
                         v-if="isMock"

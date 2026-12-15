@@ -17,7 +17,7 @@ export const router = createRouter({
         { path: '/survey', component: view('Survey'), meta: { auth: true } },
         { path: '/profile', component: view('Profile'), meta: { auth: true } },
         { path: '/photo', component: view('Photo'), meta: { auth: true } },
-        { path: '/wishlist', component: view('Wishlist'), meta: authenticatedPreview },
+        { path: '/wishlist', component: view('Wishlist'), meta: { auth: true } },
         { path: '/fitting', component: view('Fitting'), meta: authenticatedPreview },
         { path: '/mypage', component: view('Account'), meta: { auth: true } },
         { path: '/mypage/edit', component: view('Account'), meta: { auth: true } },

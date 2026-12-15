@@ -86,12 +86,15 @@ const real = {
 
     deletePhoto: () => request('/members/me/images/active', json('DELETE')),
 
-    // 후속 MVP
-    wishlist: async () => [],
+    // 찜
+    wishlist: () => request('/wishlists'),
 
-    setWishlist: async () => {
-        throw new Error('찜 기능은 준비 중입니다.');
-    },
+    setWishlist: (id, on) =>
+        request(`/wishlists/${id}`, {
+            method: on ? 'PUT' : 'DELETE',
+        }),
+
+    // 후속 MVP
 
     adminProducts: async () => {
         throw new Error('관리자 기능은 준비 중입니다.');
