@@ -20,6 +20,11 @@ public interface VirtualFittingDao {
             @Param("fittingId") Long fittingId
     );
 
+    VirtualFittingRecord findByMemberAndIdForUpdate(
+            @Param("memberId") Long memberId,
+            @Param("fittingId") Long fittingId
+    );
+
     VirtualFittingRecord findById(@Param("fittingId") Long fittingId);
 
     List<VirtualFittingProduct> findProductsByFittingId(
