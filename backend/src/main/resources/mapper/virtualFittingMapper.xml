@@ -15,6 +15,7 @@
         <result property="resultImageKey" column="result_image_key"/>
         <result property="modelVersion" column="model_version"/>
         <result property="isSaved" column="is_saved"/>
+        <result property="savedAt" column="saved_at"/>
         <result property="errorCode" column="error_code"/>
         <result property="createdAt" column="created_at"/>
         <result property="completedAt" column="completed_at"/>
@@ -75,6 +76,71 @@
           AND deleted_at IS NULL
     </select>
 
+    <update id="markSaved">
+        UPDATE virtual_fittings
+        SET is_saved = TRUE,
+            saved_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE fitting_id = #{fittingId}
+          AND member_id = #{memberId}
+          AND fitting_status = 'COMPLETED'
+          AND deleted_at IS NULL
+          AND is_saved = FALSE
+    </update>
+
+    <update id="markUnsaved">
+        UPDATE virtual_fittings
+        SET is_saved = FALSE,
+            saved_at = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE fitting_id = #{fittingId}
+          AND member_id = #{memberId}
+          AND deleted_at IS NULL
+          AND (is_saved = TRUE OR saved_at IS NOT NULL)
+    </update>
+
+    <update id="softDelete">
+        UPDATE virtual_fittings
+        SET is_saved = FALSE,
+            saved_at = NULL,
+            deleted_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE fitting_id = #{fittingId}
+          AND member_id = #{memberId}
+          AND deleted_at IS NULL
+          AND fitting_status NOT IN ('PENDING', 'PROCESSING')
+    </update>
+
+    <select id="findActiveStylingReportStatusForUpdate" resultType="string">
+        SELECT report_status
+        FROM styling_reports
+        WHERE fitting_id = #{fittingId}
+          AND report_status IN ('PENDING', 'PROCESSING')
+        FOR UPDATE
+    </select>
+
+    <select id="findSavedFittings" resultMap="fittingResultMap">
+        SELECT *
+        FROM virtual_fittings
+        WHERE member_id = #{memberId}
+          AND fitting_status = 'COMPLETED'
+          AND is_saved = TRUE
+          AND saved_at IS NOT NULL
+          AND deleted_at IS NULL
+        ORDER BY saved_at DESC, fitting_id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countSavedFittings" resultType="long">
+        SELECT COUNT(*)
+        FROM virtual_fittings
+        WHERE member_id = #{memberId}
+          AND fitting_status = 'COMPLETED'
+          AND is_saved = TRUE
+          AND saved_at IS NOT NULL
+          AND deleted_at IS NULL
+    </select>
+
     <!-- 상품 판매 상태를 필터링하지 않아 과거 fitting의 상품이 빠지지 않도록 한다. -->
     <select id="findProductsByFittingId" resultMap="fittingProductResultMap">
         SELECT vfp.fitting_id,
@@ -102,6 +168,37 @@
               AND pi.display_order = 0
         WHERE vfp.fitting_id = #{fittingId}
         ORDER BY vfp.display_order ASC
+    </select>
+
+    <select id="findProductsByFittingIds" resultMap="fittingProductResultMap">
+        SELECT vfp.fitting_id,
+               vfp.product_id,
+               vfp.garment_category,
+               vfp.display_order,
+               p.product_name,
+               p.price,
+               pi.image_url AS image_key,
+               c.category_code,
+               p.status,
+               p.stock_quantity,
+               s.style_code,
+               p.description,
+               p.fit,
+               p.length,
+               p.neckline,
+               p.material
+        FROM virtual_fitting_products vfp
+        JOIN products p ON p.product_id = vfp.product_id
+        JOIN categories c ON c.category_id = p.category_id
+        JOIN styles s ON s.style_id = p.style_id
+        LEFT JOIN product_images pi
+               ON pi.product_id = p.product_id
+              AND pi.display_order = 0
+        WHERE vfp.fitting_id IN
+        <foreach collection="fittingIds" item="fittingId" open="(" separator="," close=")">
+            #{fittingId}
+        </foreach>
+        ORDER BY vfp.fitting_id ASC, vfp.display_order ASC
     </select>
 
     <select id="findByMemberAndIdForUpdate" resultMap="fittingResultMap">

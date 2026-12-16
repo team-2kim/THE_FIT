@@ -1,8 +1,8 @@
 package com.theFit.domain.virtualfitting.model.dao;
 
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingProduct;
-import com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingRequestItem;
+import com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -27,8 +27,28 @@ public interface VirtualFittingDao {
 
     VirtualFittingRecord findById(@Param("fittingId") Long fittingId);
 
+    int markSaved(@Param("memberId") Long memberId, @Param("fittingId") Long fittingId);
+
+    int markUnsaved(@Param("memberId") Long memberId, @Param("fittingId") Long fittingId);
+
+    int softDelete(@Param("memberId") Long memberId, @Param("fittingId") Long fittingId);
+
+    String findActiveStylingReportStatusForUpdate(@Param("fittingId") Long fittingId);
+
+    List<VirtualFittingRecord> findSavedFittings(
+            @Param("memberId") Long memberId,
+            @Param("offset") long offset,
+            @Param("size") int size
+    );
+
+    long countSavedFittings(@Param("memberId") Long memberId);
+
     List<VirtualFittingProduct> findProductsByFittingId(
             @Param("fittingId") Long fittingId
+    );
+
+    List<VirtualFittingProduct> findProductsByFittingIds(
+            @Param("fittingIds") List<Long> fittingIds
     );
 
     List<VirtualFittingRequestItem> findActiveRequestItems(
