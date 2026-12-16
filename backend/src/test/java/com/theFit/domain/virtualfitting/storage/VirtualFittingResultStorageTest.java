@@ -8,8 +8,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.core.ResponseInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -94,6 +97,34 @@ class VirtualFittingResultStorageTest {
         verify(s3Client).deleteObject(request.capture());
         assertEquals("user-test-bucket", request.getValue().bucket());
         assertEquals("virtual-fittings/42/result.jpg", request.getValue().key());
+    }
+
+    @Test
+    void downloadsFittingImageFromPrivateUserBucket() throws Exception {
+        @SuppressWarnings("unchecked")
+        ResponseInputStream<GetObjectResponse> stream = mock(ResponseInputStream.class);
+        byte[] expected = jpeg();
+        when(s3Client.getObject(any(GetObjectRequest.class))).thenReturn(stream);
+        when(stream.readNBytes(10 * 1024 * 1024 + 1)).thenReturn(expected);
+
+        assertArrayEquals(expected, storage.download("virtual-fittings/42/result.jpg"));
+        var request = org.mockito.ArgumentCaptor.forClass(GetObjectRequest.class);
+        verify(s3Client).getObject(request.capture());
+        assertEquals("user-test-bucket", request.getValue().bucket());
+        assertEquals("virtual-fittings/42/result.jpg", request.getValue().key());
+    }
+
+    @Test
+    void rejectsOversizedDownloadedFittingImage() throws Exception {
+        @SuppressWarnings("unchecked")
+        ResponseInputStream<GetObjectResponse> stream = mock(ResponseInputStream.class);
+        when(s3Client.getObject(any(GetObjectRequest.class))).thenReturn(stream);
+        when(stream.readNBytes(10 * 1024 * 1024 + 1))
+                .thenReturn(new byte[10 * 1024 * 1024 + 1]);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> storage.download("virtual-fittings/42/result.jpg"));
+        assertEquals(VirtualFittingErrorCode.FITTING_IMAGE_TOO_LARGE, exception.getErrorCode());
     }
 
     private byte[] jpeg() {

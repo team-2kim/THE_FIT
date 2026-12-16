@@ -6,6 +6,8 @@ import com.theFit.domain.product.model.dao.ProductDao;
 import com.theFit.domain.product.model.dto.VirtualFittingProductCandidate;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingProduct;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord;
+import com.theFit.domain.virtualfitting.model.dto.StylingReportRecord;
+import com.theFit.domain.virtualfitting.model.dao.StylingReportDao;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -23,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class VirtualFittingDaoIntegrationTest {
     @Autowired
     private VirtualFittingDao virtualFittingDao;
+    @Autowired
+    private StylingReportDao stylingReportDao;
     @Autowired
     private MemberDao memberDao;
     @Autowired
@@ -131,6 +135,61 @@ class VirtualFittingDaoIntegrationTest {
         insertFitting(memberId, imageId);
 
         assertEquals(activeBeforeInsert + 1, virtualFittingDao.countActiveFittings());
+    }
+
+    @Test
+    void persistsReportSectionsClaimsOnceAndSharesBoundedQueueCount() {
+        Long memberId = createMember();
+        Long fittingId = insertFitting(memberId, insertMemberImage(memberId)).getFittingId();
+        Long productId = insertProduct("T_SHIRT", "스타일 리포트 상품");
+        jdbcTemplate.update(
+                "UPDATE products SET description = ?, fit = ?, length = ?, neckline = ?, material = ? WHERE product_id = ?",
+                "셔츠 설명", "REGULAR", "STANDARD", "COLLAR", "COTTON", productId
+        );
+        jdbcTemplate.update(
+                "INSERT INTO product_images (product_id, image_url, display_order) VALUES (?, ?, 0)",
+                productId, "product-images/style-report.jpg"
+        );
+        assertEquals(1, virtualFittingDao.insertProducts(List.of(
+                fittingProduct(fittingId, productId, "TOP", 0)
+        )));
+        jdbcTemplate.update(
+                "UPDATE virtual_fittings SET fitting_status = 'COMPLETED', result_image_key = ? WHERE fitting_id = ?",
+                "virtual-fittings/" + memberId + "/report.jpg", fittingId
+        );
+
+        var product = stylingReportDao.findProductsForReport(fittingId).getFirst();
+        assertEquals("BASIC_MINIMAL", product.getStyleCode());
+        assertEquals("REGULAR", product.getFit());
+        assertEquals("COTTON", product.getMaterial());
+        int countBeforeReport = virtualFittingDao.countActiveFittings();
+
+        StylingReportRecord report = new StylingReportRecord();
+        report.setFittingId(fittingId);
+        report.setRequestId(UUID.randomUUID().toString());
+        assertEquals(1, stylingReportDao.insert(report));
+        assertEquals(countBeforeReport + 1, virtualFittingDao.countActiveFittings());
+        var pending = stylingReportDao.findPendingWorkItems(10).getFirst();
+        assertEquals(report.getRequestId(), pending.requestId());
+        assertEquals(1, stylingReportDao.claimPending(report.getReportId(), report.getRequestId()));
+        assertEquals(0, stylingReportDao.claimPending(report.getReportId(), report.getRequestId()));
+
+        report.setAnalysisType("PERSONALIZED");
+        report.setSummary("전체 요약");
+        report.setProductAnalyses("[{\"productId\":1,\"suitabilityReason\":\"이유\",\"designElements\":[],\"considerations\":[]}]");
+        report.setStylingTips("[\"팁\"]");
+        report.setAlternativeSuggestions("[\"대안\"]");
+        report.setReportVersion("STYLING_REPORT_V1");
+        report.setModelVersion("MODEL_V1");
+        assertEquals(1, stylingReportDao.complete(report));
+        assertEquals("COMPLETED", stylingReportDao.findByFittingId(fittingId).getStatus());
+
+        jdbcTemplate.update(
+                "UPDATE styling_reports SET report_status = 'PROCESSING', updated_at = '2000-01-01 00:00:00' WHERE fitting_id = ?",
+                fittingId
+        );
+        assertEquals(1, stylingReportDao.failStale(20, "STYLING_REPORT_FAILED"));
+        assertEquals("FAILED", stylingReportDao.findByFittingId(fittingId).getStatus());
     }
 
     private Long createMember() {
