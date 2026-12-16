@@ -1,5 +1,6 @@
 import { mock } from './mock.js';
 import { request } from './client.js';
+import * as virtualFitting from './virtual-fitting.js';
 
 export const isMock = import.meta.env.VITE_USE_MOCK === 'true';
 
@@ -9,6 +10,7 @@ const json = (method, body) => ({
 });
 
 const real = {
+    ...virtualFitting,
     // 인증
     signup: (data) =>
         request('/auth/signup', {
