@@ -213,6 +213,42 @@ public enum VirtualFittingErrorCode implements ErrorCode {
             HttpStatus.GATEWAY_TIMEOUT,
             "STYLING_REPORT_TIMEOUT",
             "스타일링 리포트 응답 제한시간을 초과했습니다."
+    ),
+
+    STYLING_REPORT_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "STYLING_REPORT_NOT_FOUND",
+            "스타일링 리포트를 찾을 수 없습니다."
+    ),
+
+    VIRTUAL_FITTING_NOT_COMPLETED(
+            HttpStatus.CONFLICT,
+            "VIRTUAL_FITTING_NOT_COMPLETED",
+            "완료된 가상 피팅에 대해서만 스타일링 리포트를 요청할 수 있습니다."
+    ),
+
+    BODY_PROFILE_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "BODY_PROFILE_NOT_FOUND",
+            "회원 체형 프로필을 찾을 수 없습니다."
+    ),
+
+    BODY_PROFILE_NOT_READY(
+            HttpStatus.CONFLICT,
+            "BODY_PROFILE_NOT_READY",
+            "체형 분석이 완료된 후 스타일링 리포트를 요청할 수 있습니다."
+    ),
+
+    STYLING_REPORT_QUEUE_FULL(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "STYLING_REPORT_QUEUE_FULL",
+            "스타일링 리포트 처리 대기 요청이 많습니다. 잠시 후 다시 시도해 주세요."
+    ),
+
+    FITTING_RESULT_DOWNLOAD_FAILED(
+            HttpStatus.BAD_GATEWAY,
+            "FITTING_RESULT_DOWNLOAD_FAILED",
+            "가상 피팅 결과 이미지를 불러오지 못했습니다."
     );
 
     private final HttpStatus httpStatus;

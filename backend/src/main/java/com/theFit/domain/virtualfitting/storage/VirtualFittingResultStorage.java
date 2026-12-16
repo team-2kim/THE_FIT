@@ -14,8 +14,11 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.core.ResponseInputStream;
 
 import java.time.Duration;
+import java.io.IOException;
 import java.util.UUID;
 
 @Slf4j
@@ -79,6 +82,30 @@ public class VirtualFittingResultStorage {
         } catch (SdkException | IllegalStateException e) {
             log.warn("가상 피팅 결과 URL 생성 실패. cause={}", e.getClass().getSimpleName());
             throw new BusinessException(VirtualFittingErrorCode.FITTING_RESULT_URL_FAILED);
+        }
+    }
+
+    public byte[] download(String key) {
+        assertConfigured();
+        if (key == null || key.isBlank()) {
+            throw new BusinessException(VirtualFittingErrorCode.FITTING_RESULT_DOWNLOAD_FAILED);
+        }
+        try (ResponseInputStream<GetObjectResponse> stream = s3Client.getObject(
+                GetObjectRequest.builder().bucket(bucket).key(key).build()
+        )) {
+            byte[] bytes = stream.readNBytes(MAX_IMAGE_SIZE + 1);
+            if (bytes.length == 0) {
+                throw new BusinessException(VirtualFittingErrorCode.FITTING_RESULT_DOWNLOAD_FAILED);
+            }
+            if (bytes.length > MAX_IMAGE_SIZE) {
+                throw new BusinessException(VirtualFittingErrorCode.FITTING_IMAGE_TOO_LARGE);
+            }
+            return bytes;
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (SdkException | IOException exception) {
+            log.warn("가상 피팅 결과 S3 다운로드 실패. cause={}", exception.getClass().getSimpleName());
+            throw new BusinessException(VirtualFittingErrorCode.FITTING_RESULT_DOWNLOAD_FAILED);
         }
     }
 
