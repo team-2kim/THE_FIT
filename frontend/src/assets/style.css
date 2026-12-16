@@ -4232,6 +4232,38 @@ dialog::backdrop {
 .aa-report-summary > .tiny {
     margin: 12px 0 20px;
 }
+.aa-report-link {
+    margin-top: 16px;
+}
+.aa-styling-report {
+    margin-top: 28px;
+}
+.aa-report-product,
+.aa-report-list {
+    border-top: 1px solid #dedede;
+    padding: 18px 0;
+}
+.aa-report-product h3,
+.aa-report-list h3 {
+    font-size: 15px;
+    font-weight: 500;
+}
+.aa-report-product p,
+.aa-report-product li,
+.aa-report-list li {
+    color: #666;
+    font-size: 13px;
+    line-height: 1.8;
+}
+.aa-report-product ul,
+.aa-report-list ul {
+    padding-left: 20px;
+    margin: 8px 0 0;
+}
+.aa-report-product strong {
+    font-size: 12px;
+    font-weight: 500;
+}
 .aa-cart-choice {
     display: flex;
     align-items: center;
