@@ -14,7 +14,6 @@ const d = p.ensure();
 const state = ref(isMock ? 'processing' : 'loading');
 const latest = ref(null);
 const failure = ref('');
-const waitingLong = ref(false);
 const job = computed(() => d.pending);
 const owner = s.member?.memberId;
 let timer;
@@ -77,7 +76,6 @@ async function poll() {
     const pending = readPending();
     startedAt = pending?.startedAt || Date.now();
     if (Date.now() - startedAt > 10 * 60 * 1000) {
-        waitingLong.value = true;
         state.value = 'waiting';
         return;
     }
@@ -120,7 +118,6 @@ function resume() {
         pending.startedAt = Date.now();
         sessionStorage.setItem(pendingKey, JSON.stringify(pending));
     }
-    waitingLong.value = false;
     poll();
 }
 function retry() {

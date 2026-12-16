@@ -40,6 +40,7 @@ export async function request(
             signal,
         });
     } catch (error) {
+        if (error?.name === 'AbortError') throw error;
         throw new ApiError('서버에 연결할 수 없습니다.', 0, 'NETWORK_ERROR');
     }
 
