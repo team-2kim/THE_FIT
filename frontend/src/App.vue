@@ -77,7 +77,7 @@ async function logout() {
                     class="nav-link"
                     :to="{ path: '/products', query: { categoryId: c.categoryId } }"
                     >{{ c.categoryName }}</RouterLink
-                ><RouterLink v-if="isMock" class="nav-fitting" to="/fitting"
+                ><RouterLink v-if="s.member" class="nav-fitting" to="/fitting"
                     >✧ FITTING ROOM</RouterLink
                 ><RouterLink
                     v-if="isMock && s.member?.role === 'ADMIN'"
@@ -114,7 +114,7 @@ async function logout() {
             </div>
             <div class="footer-links">
                 <RouterLink to="/products">SHOP</RouterLink
-                ><RouterLink v-if="isMock" to="/fitting">FITTING ROOM</RouterLink
+                ><RouterLink v-if="s.member" to="/fitting">FITTING ROOM</RouterLink
                 ><RouterLink to="/mypage">MY PAGE</RouterLink>
             </div>
             <p class="footer-note">SSAFY PROJECT · MVP 1</p>

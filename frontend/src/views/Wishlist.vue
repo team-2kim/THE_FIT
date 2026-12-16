@@ -3,7 +3,6 @@ import { computed, ref } from 'vue';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
 import ProductCard from '../components/ProductCard.vue';
-import { isMock } from '../api/index.js';
 
 const s = useShop(),
     q = ref('');
@@ -14,9 +13,7 @@ const items = computed(() => s.wishlist.filter((p) => p.productName.includes(q.v
         eyebrow="MY SELECTION"
         title="Wishlist"
         subtitle="마음에 드는 상품을 모아 나만의 스타일을 만들어 보세요."
-        ><RouterLink v-if="isMock" class="btn btn-primary" to="/fitting">
-            피팅룸 이동
-        </RouterLink></PageHead
+        ><RouterLink class="btn btn-primary" to="/fitting"> 피팅룸 이동 </RouterLink></PageHead
     >
     <div class="catalog-inline-search wishlist-search">
         <input v-model="q" placeholder="찜 상품 검색" />

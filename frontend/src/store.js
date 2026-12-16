@@ -90,6 +90,7 @@ export const useShop = defineStore('shop', {
             }
 
             this.profile = results[0].status === 'fulfilled' ? results[0].value : null;
+            this.photo = results[1].status === 'fulfilled' ? results[1].value : null;
 
             this.wishlist = results[3].status === 'fulfilled' ? results[3].value : [];
 
