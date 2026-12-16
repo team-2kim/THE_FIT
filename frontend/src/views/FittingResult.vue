@@ -17,10 +17,13 @@ const response = ref(null);
 const reportResponse = ref(null);
 const reportRequesting = ref(false);
 const reportMessage = ref('');
+const saveRequesting = ref(false);
+const saveMessage = ref('');
 const originalUrl = ref('');
 const imageKey = ref(0);
 const imageRetry = ref(0);
 let controller;
+let reportPolling = false;
 let originalObjectUrl = '';
 const result = computed(() => p.data.results.find((x) => String(x.id) === route.params.id));
 const report = computed(() => route.path.endsWith('/report'));
@@ -48,6 +51,8 @@ async function redirectIfUnauthorized(error) {
 }
 
 function beginReportPolling(signal) {
+    if (reportPolling || signal.aborted) return;
+    reportPolling = true;
     void pollStylingReport({
         read: ({ signal: requestSignal }) =>
             api.getStylingReport(route.params.id, { signal: requestSignal }),
@@ -56,19 +61,23 @@ function beginReportPolling(signal) {
             reportResponse.value = state;
             reportMessage.value = '';
         },
-    }).catch((error) => {
-        if (error.name === 'AbortError') return;
-        if (error.status === 401) {
-            redirectIfUnauthorized(error);
-            return;
-        }
-        if (error instanceof StylingReportPollingTimeoutError) {
-            reportMessage.value =
-                '아직 처리 중입니다. 서버 작업을 실패로 처리하지 않았습니다. 상태를 다시 확인할 수 있습니다.';
-            return;
-        }
-        reportMessage.value = reportErrorMessage(error);
-    });
+    })
+        .catch((error) => {
+            if (error.name === 'AbortError') return;
+            if (error.status === 401) {
+                redirectIfUnauthorized(error);
+                return;
+            }
+            if (error instanceof StylingReportPollingTimeoutError) {
+                reportMessage.value =
+                    '아직 처리 중입니다. 서버 작업을 실패로 처리하지 않았습니다. 상태를 다시 확인할 수 있습니다.';
+                return;
+            }
+            reportMessage.value = reportErrorMessage(error);
+        })
+        .finally(() => {
+            reportPolling = false;
+        });
 }
 
 async function loadReport(signal) {
@@ -100,6 +109,7 @@ async function load() {
     loading.value = true;
     message.value = '';
     reportMessage.value = '';
+    saveMessage.value = '';
     try {
         const data = await api.getVirtualFitting(route.params.id, { signal });
         if (signal.aborted || shop.member?.memberId == null) return;
@@ -176,6 +186,28 @@ async function requestReport() {
 function cart() {
     message.value = '장바구니 기능은 이번 가상 피팅 연동 범위에 포함되지 않습니다.';
 }
+async function toggleSaved() {
+    if (saveRequesting.value || !response.value) return;
+    const memberId = shop.member?.memberId;
+    saveRequesting.value = true;
+    saveMessage.value = '';
+    try {
+        const saved = response.value.isSaved;
+        const updated = saved
+            ? await api.unsaveVirtualFitting(response.value.fittingId)
+            : await api.saveVirtualFitting(response.value.fittingId);
+        if (shop.member?.memberId !== memberId) return;
+        response.value = { ...response.value, isSaved: updated.isSaved, savedAt: updated.savedAt };
+    } catch (error) {
+        if (error.status === 401) {
+            await redirectIfUnauthorized(error);
+        } else {
+            saveMessage.value = error.message || '보관 상태를 변경하지 못했습니다.';
+        }
+    } finally {
+        saveRequesting.value = false;
+    }
+}
 watch(() => [route.params.id, report.value], load, { immediate: true });
 watch(
     () => shop.member?.memberId,
@@ -184,6 +216,7 @@ watch(
         controller?.abort();
         response.value = null;
         reportResponse.value = null;
+        saveMessage.value = '';
         if (memberId != null) load();
     },
 );
@@ -315,9 +348,19 @@ onUnmounted(() => {
                     </div>
                 </div>
                 <div class="stack">
+                    <button class="btn btn-primary" :disabled="saveRequesting" @click="toggleSaved">
+                        {{
+                            saveRequesting
+                                ? '저장 중…'
+                                : response.isSaved
+                                  ? '보관 해제'
+                                  : '코디 저장'
+                        }}
+                    </button>
                     <RouterLink class="btn btn-primary" to="/fitting/closet">착장 보관함</RouterLink
                     ><RouterLink class="btn" to="/fitting">새 피팅 요청</RouterLink>
                 </div>
+                <p v-if="saveMessage" class="error-text" role="alert">{{ saveMessage }}</p>
                 <RouterLink
                     v-if="!report"
                     class="btn aa-report-link"

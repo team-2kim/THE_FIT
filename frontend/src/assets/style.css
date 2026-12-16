@@ -3381,13 +3381,16 @@ dialog::backdrop {
     overflow: hidden;
     background: #eee;
 }
-.aa-outfit-image > img {
+.aa-outfit-image img {
     width: 100%;
     height: 320px;
     object-fit: contain;
     display: block;
 }
-.aa-outfit-image > span,
+.aa-outfit-image > a {
+    display: block;
+}
+.aa-outfit-image span,
 .aa-compare-image > span {
     position: absolute;
     left: 12px;
@@ -3412,6 +3415,101 @@ dialog::backdrop {
 .aa-outfit-info > .small {
     margin: 8px 0 16px;
     min-height: 20px;
+}
+.aa-archive-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0 auto 24px;
+    max-width: 1200px;
+}
+.aa-archive-toolbar > p {
+    color: #666;
+    font-size: 13px;
+}
+.aa-archive-products {
+    margin: 14px 0 18px;
+}
+.aa-archive-product {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-top: 1px solid #eee;
+}
+.aa-archive-product > img {
+    width: 48px;
+    height: 56px;
+    object-fit: contain;
+    background: #f3f3f3;
+    flex-shrink: 0;
+}
+.aa-archive-product > span {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+.aa-archive-product strong {
+    font-size: 12px;
+    font-weight: 500;
+}
+.aa-archive-product small {
+    color: #666;
+    font-size: 11px;
+}
+.aa-archive-image-error {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    min-height: 320px;
+    color: #666;
+    font-size: 13px;
+}
+.aa-archive-pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 18px;
+    margin: 24px 0 48px;
+}
+.aa-archive-pagination > span {
+    color: #666;
+    font-size: 13px;
+}
+.archive-refresh {
+    margin: 12px 0;
+    color: #666;
+    font-size: 12px;
+    text-align: center;
+}
+.aa-confirm-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.42);
+}
+.aa-confirm-dialog {
+    width: min(100%, 480px);
+    padding: 32px;
+    background: #fff;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.2);
+}
+.aa-confirm-dialog h2 {
+    font-size: 22px;
+    font-weight: 400;
+}
+.aa-confirm-dialog > p:not(.eyebrow) {
+    margin: 16px 0 24px;
+    color: #666;
+    font-size: 13px;
+    line-height: 1.8;
 }
 .aa-compare-grid {
     display: grid;
@@ -3849,7 +3947,7 @@ dialog::backdrop {
     .aa-outfit-grid {
         gap: 18px;
     }
-    .aa-outfit-image > img {
+    .aa-outfit-image img {
         height: 280px;
     }
     .aa-outfit-detail {
@@ -4014,7 +4112,7 @@ dialog::backdrop {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 20px 14px;
     }
-    .aa-outfit-image > img {
+    .aa-outfit-image img {
         height: 275px;
     }
     .aa-outfit-info > h3 {
@@ -4123,7 +4221,7 @@ dialog::backdrop {
     .aa-outfit-grid {
         gap: 12px;
     }
-    .aa-outfit-image > img {
+    .aa-outfit-image img {
         height: 230px;
     }
     .aa-result-images img {
