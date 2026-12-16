@@ -65,7 +65,7 @@ class VirtualFittingControllerTest {
         when(service.get(null, 501L)).thenReturn(new VirtualFittingResponse(
                 501L, "PROCESSING", List.of(), 11L,
                 "/api/members/me/images/active/content?imageId=11",
-                null, null, false, null,
+                null, null, false, null, null,
                 LocalDateTime.of(2026, 12, 16, 0, 0), null
         ));
 

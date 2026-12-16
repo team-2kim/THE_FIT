@@ -197,6 +197,7 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
                 resultImageUrl,
                 fitting.getModelVersion(),
                 Boolean.TRUE.equals(fitting.getIsSaved()),
+                fitting.getSavedAt(),
                 fitting.getErrorCode(),
                 fitting.getCreatedAt(),
                 fitting.getCompletedAt()
