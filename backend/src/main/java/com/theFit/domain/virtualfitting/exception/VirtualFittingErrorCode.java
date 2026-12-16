@@ -249,6 +249,24 @@ public enum VirtualFittingErrorCode implements ErrorCode {
             HttpStatus.BAD_GATEWAY,
             "FITTING_RESULT_DOWNLOAD_FAILED",
             "가상 피팅 결과 이미지를 불러오지 못했습니다."
+    ),
+
+    VIRTUAL_FITTING_DELETE_IN_PROGRESS(
+            HttpStatus.CONFLICT,
+            "VIRTUAL_FITTING_DELETE_IN_PROGRESS",
+            "처리 중인 가상 피팅 결과는 삭제할 수 없습니다."
+    ),
+
+    STYLING_REPORT_IN_PROGRESS(
+            HttpStatus.CONFLICT,
+            "STYLING_REPORT_IN_PROGRESS",
+            "스타일링 리포트 처리가 완료된 후 피팅 결과를 삭제할 수 있습니다."
+    ),
+
+    VIRTUAL_FITTING_SAVE_NOT_COMPLETED(
+            HttpStatus.CONFLICT,
+            "VIRTUAL_FITTING_SAVE_NOT_COMPLETED",
+            "완료된 가상 피팅 결과만 보관함에 저장할 수 있습니다."
     );
 
     private final HttpStatus httpStatus;
