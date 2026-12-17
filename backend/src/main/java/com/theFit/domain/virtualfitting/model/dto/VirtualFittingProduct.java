@@ -18,4 +18,10 @@ public class VirtualFittingProduct {
     private String categoryCode;
     private String status;
     private Integer stockQuantity;
+    private String styleCode;
+    private String description;
+    private String fit;
+    private String length;
+    private String neckline;
+    private String material;
 }

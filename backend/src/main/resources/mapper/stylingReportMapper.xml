@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.virtualfitting.model.dao.StylingReportDao">
+    <resultMap id="reportResultMap" type="com.theFit.domain.virtualfitting.model.dto.StylingReportRecord">
+        <id property="reportId" column="report_id"/>
+        <result property="fittingId" column="fitting_id"/>
+        <result property="requestId" column="request_id"/>
+        <result property="status" column="report_status"/>
+        <result property="analysisType" column="analysis_type"/>
+        <result property="summary" column="summary"/>
+        <result property="productAnalyses" column="product_analyses"/>
+        <result property="stylingTips" column="styling_tips"/>
+        <result property="alternativeSuggestions" column="alternative_suggestions"/>
+        <result property="reportVersion" column="report_version"/>
+        <result property="modelVersion" column="model_version"/>
+        <result property="errorCode" column="error_code"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="completedAt" column="completed_at"/>
+    </resultMap>
+
+    <select id="findByFittingId" resultMap="reportResultMap">
+        SELECT * FROM styling_reports WHERE fitting_id = #{fittingId}
+    </select>
+
+    <select id="findByFittingIdForUpdate" resultMap="reportResultMap">
+        SELECT * FROM styling_reports WHERE fitting_id = #{fittingId} FOR UPDATE
+    </select>
+
+    <insert id="insert" parameterType="com.theFit.domain.virtualfitting.model.dto.StylingReportRecord"
+            useGeneratedKeys="true" keyProperty="reportId" keyColumn="report_id">
+        INSERT INTO styling_reports (fitting_id, request_id, report_status)
+        VALUES (#{fittingId}, #{requestId}, 'PENDING')
+    </insert>
+
+    <update id="retryFailed">
+        UPDATE styling_reports
+        SET request_id = #{requestId}, report_status = 'PENDING', analysis_type = NULL,
+            summary = NULL, product_analyses = NULL, styling_tips = NULL,
+            alternative_suggestions = NULL, report_version = NULL, model_version = NULL,
+            error_code = NULL, created_at = CURRENT_TIMESTAMP, completed_at = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE report_id = #{reportId} AND report_status = 'FAILED'
+    </update>
+
+    <select id="findPendingWorkItems" resultType="com.theFit.domain.virtualfitting.model.dto.StylingReportWorkItem">
+        SELECT report_id, fitting_id, request_id
+        FROM styling_reports
+        WHERE report_status = 'PENDING'
+        ORDER BY created_at ASC, report_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="claimPending">
+        UPDATE styling_reports
+        SET report_status = 'PROCESSING', updated_at = CURRENT_TIMESTAMP
+        WHERE report_id = #{reportId} AND request_id = #{requestId}
+          AND report_status = 'PENDING'
+    </update>
+
+    <update id="complete" parameterType="com.theFit.domain.virtualfitting.model.dto.StylingReportRecord">
+        UPDATE styling_reports
+        SET report_status = 'COMPLETED', analysis_type = #{analysisType}, summary = #{summary},
+            product_analyses = #{productAnalyses}, styling_tips = #{stylingTips},
+            alternative_suggestions = #{alternativeSuggestions}, report_version = #{reportVersion},
+            model_version = #{modelVersion}, error_code = NULL, completed_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE report_id = #{reportId} AND request_id = #{requestId}
+          AND report_status = 'PROCESSING'
+    </update>
+
+    <update id="fail">
+        UPDATE styling_reports
+        SET report_status = 'FAILED', error_code = #{errorCode},
+            completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE report_id = #{reportId} AND request_id = #{requestId}
+          AND report_status IN ('PENDING', 'PROCESSING')
+    </update>
+
+    <update id="failStale">
+        UPDATE styling_reports
+        SET report_status = 'FAILED', error_code = #{errorCode},
+            completed_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE report_status = 'PROCESSING'
+          AND updated_at &lt; DATE_SUB(CURRENT_TIMESTAMP, INTERVAL #{staleMinutes} MINUTE)
+    </update>
+
+    <select id="findProductsForReport" resultMap="com.theFit.domain.virtualfitting.model.dao.VirtualFittingDao.fittingProductResultMap">
+        SELECT vfp.fitting_id, vfp.product_id, vfp.garment_category, vfp.display_order,
+               p.product_name, p.price, pi.image_url AS image_key, c.category_code,
+               p.status, p.stock_quantity, s.style_code, p.description, p.fit,
+               p.length, p.neckline, p.material
+        FROM virtual_fitting_products vfp
+        JOIN products p ON p.product_id = vfp.product_id
+        JOIN categories c ON c.category_id = p.category_id
+        JOIN styles s ON s.style_id = p.style_id
+        LEFT JOIN product_images pi ON pi.product_id = p.product_id AND pi.display_order = 0
+        WHERE vfp.fitting_id = #{fittingId}
+        ORDER BY vfp.display_order ASC
+    </select>
+</mapper>
