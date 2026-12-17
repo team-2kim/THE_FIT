@@ -14,7 +14,7 @@ export class ApiError extends Error {
 
 export async function request(
     path,
-    { method = 'GET', body, auth = true, responseType = 'json' } = {},
+    { method = 'GET', body, auth = true, responseType = 'json', signal } = {},
 ) {
     const headers = {};
 
@@ -37,8 +37,10 @@ export async function request(
             method,
             headers,
             body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
+            signal,
         });
     } catch (error) {
+        if (error?.name === 'AbortError') throw error;
         throw new ApiError('서버에 연결할 수 없습니다.', 0, 'NETWORK_ERROR');
     }
 

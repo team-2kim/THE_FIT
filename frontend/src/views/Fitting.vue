@@ -1,51 +1,28 @@
 <script setup>
-import { computed, ref, watch, onUnmounted } from 'vue';
-import { useShop } from '../store.js';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import PageHead from '../components/PageHead.vue';
 import ProductCard from '../components/ProductCard.vue';
-import { usePreview } from '../previewStore.js';
-import { useRouter } from 'vue-router';
-import { isMock } from '../api/index.js';
+import { api, isMock } from '../api/index.js';
 import { selectItem } from '../api/preview-domain.js';
-const preview = usePreview(),
-    router = useRouter(),
-    busy = ref(false),
-    error = ref(''),
-    scenario = ref('success'),
-    pane = ref('photo'),
-    search = ref('');
-async function run() {
-    if (!isMock || !chosen.value.length || !s.photo?.imageUrl || busy.value) return;
-    if (chosen.value.some((x) => !x.stockQuantity)) {
-        error.value = '선택한 상품의 재고를 확인해 주세요.';
-        return;
-    }
-    busy.value = true;
-    error.value = '';
-    const memberId = s.member.memberId;
-    try {
-        const response = await fetch(s.photo.imageUrl);
-        if (!response.ok) throw Error('원본 사진을 읽지 못했습니다.');
-        const blob = await response.blob();
-        if (s.member?.memberId !== memberId || router.currentRoute.value.path !== '/fitting')
-            return;
-        const d = preview.ensure();
-        if (d.pending?.originalUrl?.startsWith('blob:')) URL.revokeObjectURL(d.pending.originalUrl);
-        d.pending = {
-            items: JSON.parse(JSON.stringify(chosen.value)),
-            originalUrl: URL.createObjectURL(blob),
-            scenario: scenario.value,
-        };
-        router.push('/fitting-processing');
-    } catch (e) {
-        error.value = e.message;
-    } finally {
-        busy.value = false;
-    }
-}
-const s = useShop(),
-    selected = ref([]),
-    category = ref('');
+import { toggleFittingProduct } from '../api/fitting-domain.js';
+import { usePreview } from '../previewStore.js';
+import { useShop } from '../store.js';
+
+const s = useShop();
+const preview = usePreview();
+const route = useRoute();
+const router = useRouter();
+const busy = ref(false);
+const error = ref('');
+const scenario = ref('success');
+const pane = ref('photo');
+const search = ref('');
+const category = ref('');
+const selectedIds = ref([]);
+const selected = computed(() =>
+    selectedIds.value.map((id) => s.wishlist.find((p) => p.productId === id)).filter(Boolean),
+);
 const items = computed(() =>
     s.wishlist.filter(
         (p) =>
@@ -54,19 +31,101 @@ const items = computed(() =>
             p.productName.includes(search.value),
     ),
 );
-const chosen = computed(() =>
-    s.wishlist.filter((p) => selected.value.includes(p.productId) && p.status === 'ON_SALE'),
-);
+const photoSrc = computed(() => (isMock ? s.photo?.imageUrl || '' : s.photoUrl));
+const hasPhoto = computed(() => Boolean(photoSrc.value));
+const selectionMessages = {
+    TOO_MANY_PRODUCTS: '상품은 최대 4개까지 선택할 수 있습니다.',
+    DUPLICATE_CATEGORY: '같은 의류 분류 상품은 하나만 선택할 수 있습니다.',
+    DRESS_CONFLICT: '원피스는 상의 또는 하의와 함께 선택할 수 없습니다.',
+    UNSUPPORTED_CATEGORY: '가상 피팅을 지원하지 않는 카테고리입니다.',
+};
+
 watch(
     () => s.wishlist,
     () => {
-        selected.value = selected.value.filter((id) =>
+        selectedIds.value = selectedIds.value.filter((id) =>
             s.wishlist.some((p) => p.productId === id && p.status === 'ON_SALE'),
         );
     },
+    { deep: true },
 );
-function select(p) {
-    selected.value = selectItem(chosen.value, p).map((x) => x.productId);
+
+function select(product) {
+    error.value = '';
+    try {
+        if (isMock) {
+            const next = selectItem(selected.value, product);
+            selectedIds.value = next.map((item) => item.productId);
+        } else {
+            selectedIds.value = toggleFittingProduct(selected.value, product, s.categories).map(
+                (item) => item.productId,
+            );
+        }
+    } catch (e) {
+        error.value = selectionMessages[e.message] || e.message;
+    }
+}
+
+onMounted(() => {
+    const productId = Number(route.query.productId);
+    if (productId && s.wishlist.some((item) => item.productId === productId))
+        selectedIds.value = [productId];
+});
+
+async function run() {
+    if (busy.value || !selected.value.length) return;
+    if (!hasPhoto.value) {
+        error.value = '가상 피팅을 시작하려면 활성 전신사진을 등록해 주세요.';
+        return;
+    }
+    if (selected.value.some((item) => !item.stockQuantity || item.status !== 'ON_SALE')) {
+        error.value = '선택한 상품의 판매 상태와 재고를 확인해 주세요.';
+        return;
+    }
+    busy.value = true;
+    error.value = '';
+    try {
+        if (isMock) {
+            const response = await fetch(photoSrc.value);
+            if (!response.ok) throw new Error('원본 사진을 읽지 못했습니다.');
+            const blob = await response.blob();
+            const data = preview.ensure();
+            if (data.pending?.originalUrl?.startsWith('blob:'))
+                URL.revokeObjectURL(data.pending.originalUrl);
+            data.pending = {
+                items: JSON.parse(JSON.stringify(selected.value)),
+                originalUrl: URL.createObjectURL(blob),
+                scenario: scenario.value,
+            };
+            await router.push('/fitting-processing');
+            return;
+        }
+        const accepted = await api.createVirtualFitting(selectedIds.value);
+        sessionStorage.setItem(
+            `the-fit-virtual-fitting:${s.member.memberId}`,
+            JSON.stringify({ fittingId: accepted.fittingId, startedAt: Date.now() }),
+        );
+        await router.push({
+            path: '/fitting-processing',
+            query: { fittingId: accepted.fittingId },
+        });
+    } catch (e) {
+        if (e.status === 401) {
+            s.clear();
+            await router.replace({ path: '/login', query: { next: '/fitting' } });
+            return;
+        }
+        const messages = {
+            VIRTUAL_FITTING_QUEUE_FULL: '요청이 잠시 몰리고 있습니다. 잠시 후 다시 시도해 주세요.',
+            INVALID_PRODUCT_COMBINATION: '선택한 상품 조합을 다시 확인해 주세요.',
+            NO_ACTIVE_MEMBER_IMAGE: '활성 전신사진을 등록한 뒤 다시 시도해 주세요.',
+            PRODUCT_NOT_ON_SALE: '판매가 종료된 상품이 포함되어 있습니다.',
+            PRODUCT_OUT_OF_STOCK: '품절된 상품은 가상 피팅에 사용할 수 없습니다.',
+        };
+        error.value = messages[e.code] || e.message || '가상 피팅 요청을 접수하지 못했습니다.';
+    } finally {
+        busy.value = false;
+    }
 }
 </script>
 <template>
@@ -93,11 +152,12 @@ function select(p) {
     <div class="fitting-layout" :data-pane="pane">
         <section class="fitting-panel" data-fit-pane="items">
             <h2>01. 찜 상품</h2>
-            <p class="help">같은 카테고리에서 한 상품씩 선택 (임시 UI 규칙)</p>
+            <p class="help">상의·하의·아우터·원피스·신발에서 최대 4개까지 선택할 수 있어요.</p>
             <div class="tabs">
                 <button class="tab" :class="{ active: !category }" @click="category = ''">
-                    전체</button
-                ><button
+                    전체
+                </button>
+                <button
                     v-for="c in s.categories"
                     :key="c.categoryId"
                     class="tab"
@@ -107,18 +167,18 @@ function select(p) {
                     {{ c.categoryName }}
                 </button>
             </div>
-            <input class="input" v-model="search" placeholder="찜 상품 검색" />
+            <input v-model="search" class="input" placeholder="찜 상품 검색" />
             <div class="mini-product-grid fitting-items">
-                <ProductCard v-for="p in items" :key="p.productId" :product="p"
-                    ><button
+                <ProductCard v-for="p in items" :key="p.productId" :product="p">
+                    <button
                         class="btn btn-small btn-wide"
-                        :class="{ 'btn-primary': selected.includes(p.productId) }"
+                        :class="{ 'btn-primary': selectedIds.includes(p.productId) }"
+                        :disabled="!p.stockQuantity || p.status !== 'ON_SALE'"
                         @click="select(p)"
-                        :disabled="!p.stockQuantity"
                     >
-                        {{ selected.includes(p.productId) ? '선택 해제' : '선택' }}
-                    </button></ProductCard
-                >
+                        {{ selectedIds.includes(p.productId) ? '선택 해제' : '선택' }}
+                    </button>
+                </ProductCard>
             </div>
             <div v-if="!items.length" class="empty-state">
                 <RouterLink class="btn" to="/products">상품 탐색</RouterLink>
@@ -127,7 +187,7 @@ function select(p) {
         <section class="fitting-photo-column" data-fit-pane="photo">
             <div class="fitting-preview">
                 <span class="preview-label">ORIGINAL PHOTO</span
-                ><img v-if="s.photo?.imageUrl" :src="s.photo.imageUrl" alt="원본 사진" /><span
+                ><img v-if="photoSrc" :src="photoSrc" alt="원본 전신사진" /><span
                     v-else
                     class="muted"
                     >전신사진을 등록해 주세요.</span
@@ -139,14 +199,14 @@ function select(p) {
         </section>
         <section class="fitting-panel fitting-details" data-fit-pane="outfit">
             <div>
-                <h2>02. 선택한 아이템</h2>
-                <div v-for="p in chosen" :key="p.productId" class="selected-product">
+                <h2>02. 선택한 아이템 ({{ selected.length }}/4)</h2>
+                <div v-for="p in selected" :key="p.productId" class="selected-product">
                     <img :src="p.imageUrl" :alt="p.productName" /><strong>{{
                         p.productName
                     }}</strong
                     ><button class="icon-btn" @click="select(p)">×</button>
                 </div>
-                <p v-if="!chosen.length" class="help">왼쪽에서 상품을 선택하세요.</p>
+                <p v-if="!selected.length" class="help">왼쪽에서 상품을 선택하세요.</p>
                 <div class="fitting-advice">
                     <h3>내 체형 프로필</h3>
                     <p>
@@ -157,8 +217,8 @@ function select(p) {
                 <p class="notice">
                     {{
                         isMock
-                            ? '개발용 샘플 이미지로 전체 피팅 흐름을 확인합니다. 실제 합성은 아닙니다.'
-                            : 'AI 서버 연동 규격 확정 후 활성화됩니다.'
+                            ? '개발용 샘플 이미지로 화면 흐름을 확인합니다. 실제 합성 결과가 아닙니다.'
+                            : '생성 요청은 백엔드에서 처리하며 완료될 때까지 이 화면에서 상태를 확인합니다.'
                     }}
                 </p>
                 <label v-if="isMock" class="field"
@@ -170,19 +230,16 @@ function select(p) {
                         <option value="quota">이용 한도</option>
                     </select></label
                 >
-                <p v-if="error" class="error-text">{{ error }}</p>
-                <p v-if="busy" role="status"><span class="spinner"></span> 가상피팅 생성 중…</p>
+                <p v-if="error" class="error-text" role="alert">{{ error }}</p>
+                <p v-if="busy" role="status"><span class="spinner"></span> 가상 피팅 요청 중…</p>
                 <button
                     class="btn btn-primary btn-wide"
-                    :disabled="busy || !isMock || !chosen.length || !s.photo?.imageUrl"
+                    :disabled="busy || !selected.length || !hasPhoto"
                     @click="run"
                 >
-                    {{ busy ? '생성 중' : 'AI 가상피팅 실행' }}</button><RouterLink
-                    v-if="isMock"
-                    class="btn btn-wide"
-                    to="/fitting/closet"
-                    >착장 보관함</RouterLink
-                >
+                    {{ busy ? '요청 중' : 'AI 가상 피팅 실행' }}
+                </button>
+                <RouterLink class="btn btn-wide" to="/fitting/closet">착장 보관함</RouterLink>
             </div>
         </section>
     </div>

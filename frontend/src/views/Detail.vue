@@ -27,7 +27,7 @@ async function heart(fit = false) {
     busy.value = true;
     try {
         if (!fit || !liked.value) await s.heart(p.value.productId);
-        if (fit) r.push('/fitting');
+        if (fit) r.push({ path: '/fitting', query: { productId: p.value.productId } });
     } catch (e) {
         error.value = e.message;
     } finally {
@@ -88,12 +88,7 @@ function addCart() {
                         장바구니 담기</button
                     ><button class="btn" :disabled="busy" @click="heart()">
                         {{ liked ? '♥ 찜 해제' : '♡ 찜하기' }}</button
-                    ><button
-                        v-if="isMock"
-                        class="btn btn-primary"
-                        :disabled="busy"
-                        @click="heart(true)"
-                    >
+                    ><button class="btn btn-primary" :disabled="busy" @click="heart(true)">
                         피팅룸에서 보기
                     </button>
                 </div>

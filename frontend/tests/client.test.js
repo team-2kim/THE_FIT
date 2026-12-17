@@ -152,3 +152,15 @@ test('이미지 Blob 응답 처리', async () => {
 
     assert.ok(result instanceof Blob);
 });
+
+test('AbortSignal 취소는 네트워크 오류로 바꾸지 않고 전달', async () => {
+    storage.clear();
+    const error = new DOMException('Aborted', 'AbortError');
+    globalThis.fetch = async () => {
+        throw error;
+    };
+    await assert.rejects(
+        () => request('/virtual-fittings/1', { signal: new AbortController().signal }),
+        (actual) => actual === error,
+    );
+});
