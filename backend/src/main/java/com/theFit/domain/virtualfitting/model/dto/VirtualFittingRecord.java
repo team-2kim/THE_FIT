@@ -18,6 +18,7 @@ public class VirtualFittingRecord {
     private String resultImageKey;
     private String modelVersion;
     private Boolean isSaved;
+    private LocalDateTime savedAt;
     private String errorCode;
     private LocalDateTime createdAt;
     private LocalDateTime completedAt;

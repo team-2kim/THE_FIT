@@ -21,6 +21,8 @@ public record VirtualFittingResponse(
         String modelVersion,
         @Schema(description = "코디 보관 여부", example = "false")
         Boolean isSaved,
+        @Schema(description = "코디 보관 시각", example = "2026-12-16T10:00:00")
+        LocalDateTime savedAt,
         @Schema(description = "FAILED 상태의 비동기 처리 오류 코드", example = "VIRTUAL_FITTING_TIMEOUT")
         String errorCode,
         @Schema(description = "요청 생성 시각", example = "2026-12-16T00:00:00")
