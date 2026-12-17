@@ -1,10 +1,11 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, isMock } from '../api/index.js';
 import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
+import { pollStylingReport, StylingReportPollingTimeoutError } from '../styling-report-poller.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -13,6 +14,9 @@ const shop = useShop();
 const message = ref('');
 const loading = ref(!isMock);
 const response = ref(null);
+const reportResponse = ref(null);
+const reportRequesting = ref(false);
+const reportMessage = ref('');
 const originalUrl = ref('');
 const imageKey = ref(0);
 const imageRetry = ref(0);
@@ -20,14 +24,85 @@ let controller;
 let originalObjectUrl = '';
 const result = computed(() => p.data.results.find((x) => String(x.id) === route.params.id));
 const report = computed(() => route.path.endsWith('/report'));
+const reportStatus = computed(() => reportResponse.value?.status || '');
+
+function reportErrorMessage(error) {
+    const messages = {
+        BODY_PROFILE_NOT_FOUND: '먼저 체형 정보를 등록한 뒤 다시 요청해 주세요.',
+        BODY_PROFILE_NOT_READY: '체형 분석을 완료한 뒤 다시 요청해 주세요.',
+        INVALID_BODY_PROFILE: '체형 분석 정보를 확인할 수 없습니다. 프로필을 다시 확인해 주세요.',
+        INVALID_PRODUCT_DATA: '선택한 상품 정보를 분석할 수 없습니다.',
+        STYLING_REPORT_QUEUE_FULL: '리포트 요청이 많습니다. 잠시 후 다시 요청해 주세요.',
+        STYLING_REPORT_UNAVAILABLE:
+            '지금은 리포트를 생성할 수 없습니다. 잠시 후 다시 요청해 주세요.',
+        VIRTUAL_FITTING_NOT_COMPLETED: '가상 피팅이 완료된 뒤 리포트를 요청할 수 있습니다.',
+    };
+    return messages[error.code] || error.message || '스타일링 리포트를 불러오지 못했습니다.';
+}
+
+async function redirectIfUnauthorized(error) {
+    if (error.status !== 401) return false;
+    shop.clear();
+    await router.replace({ path: '/login', query: { next: route.fullPath } });
+    return true;
+}
+
+function beginReportPolling(signal) {
+    void pollStylingReport({
+        read: ({ signal: requestSignal }) =>
+            api.getStylingReport(route.params.id, { signal: requestSignal }),
+        signal,
+        onUpdate: (state) => {
+            reportResponse.value = state;
+            reportMessage.value = '';
+        },
+    }).catch((error) => {
+        if (error.name === 'AbortError') return;
+        if (error.status === 401) {
+            redirectIfUnauthorized(error);
+            return;
+        }
+        if (error instanceof StylingReportPollingTimeoutError) {
+            reportMessage.value =
+                '아직 처리 중입니다. 서버 작업을 실패로 처리하지 않았습니다. 상태를 다시 확인할 수 있습니다.';
+            return;
+        }
+        reportMessage.value = reportErrorMessage(error);
+    });
+}
+
+async function loadReport(signal) {
+    try {
+        const state = await api.getStylingReport(route.params.id, { signal });
+        if (signal.aborted) return;
+        reportResponse.value = state;
+        reportMessage.value = '';
+        if (state.status === 'PENDING' || state.status === 'PROCESSING') {
+            beginReportPolling(signal);
+        }
+    } catch (error) {
+        if (error.name === 'AbortError') return;
+        if (error.status === 404 && error.code === 'STYLING_REPORT_NOT_FOUND') {
+            reportResponse.value = null;
+            reportMessage.value = '';
+            return;
+        }
+        throw error;
+    }
+}
+
 async function load() {
+    if (isMock) return;
     controller?.abort();
     controller = new AbortController();
+    const activeController = controller;
+    const signal = activeController.signal;
     loading.value = true;
     message.value = '';
+    reportMessage.value = '';
     try {
-        const data = await api.getVirtualFitting(route.params.id, { signal: controller.signal });
-        if (shop.member?.memberId == null) return;
+        const data = await api.getVirtualFitting(route.params.id, { signal });
+        if (signal.aborted || shop.member?.memberId == null) return;
         response.value = data;
         if (originalObjectUrl) URL.revokeObjectURL(originalObjectUrl);
         originalObjectUrl = '';
@@ -35,8 +110,9 @@ async function load() {
         if (data.originalImageId && data.originalImageUrl) {
             try {
                 const blob = await api.getVirtualFittingOriginalImage(data.originalImageId, {
-                    signal: controller.signal,
+                    signal,
                 });
+                if (signal.aborted) return;
                 originalObjectUrl = URL.createObjectURL(blob);
                 originalUrl.value = originalObjectUrl;
             } catch {
@@ -44,14 +120,17 @@ async function load() {
             }
         }
         imageKey.value++;
+        if (report.value && data.status === 'COMPLETED') await loadReport(signal);
     } catch (e) {
         if (e.name === 'AbortError') return;
         if (e.status === 401) {
             shop.clear();
             await router.replace({ path: '/login', query: { next: route.fullPath } });
+        } else if (report.value && response.value) {
+            reportMessage.value = reportErrorMessage(e);
         } else message.value = e.message || '피팅 결과를 불러오지 못했습니다.';
     } finally {
-        loading.value = false;
+        if (controller === activeController && !signal.aborted) loading.value = false;
     }
 }
 async function refreshImage() {
@@ -61,7 +140,7 @@ async function refreshImage() {
     }
     imageRetry.value++;
     try {
-        const latest = await api.getVirtualFitting(route.params.id);
+        const latest = await api.getVirtualFitting(route.params.id, { signal: controller?.signal });
         if (latest.status === 'COMPLETED' && latest.resultImageUrl) {
             response.value = latest;
             imageKey.value++;
@@ -70,12 +149,44 @@ async function refreshImage() {
         message.value = e.message;
     }
 }
+async function requestReport() {
+    if (reportRequesting.value) return;
+    reportRequesting.value = true;
+    reportMessage.value = '';
+    try {
+        const receipt = await api.createStylingReport(route.params.id, {
+            signal: controller?.signal,
+        });
+        if (controller?.signal.aborted) return;
+        reportResponse.value = receipt;
+        const signal = controller?.signal || new AbortController().signal;
+        if (receipt.status === 'COMPLETED') await loadReport(signal);
+        else beginReportPolling(signal);
+    } catch (error) {
+        if (error.name === 'AbortError') return;
+        if (error.status === 401) {
+            await redirectIfUnauthorized(error);
+            return;
+        }
+        reportMessage.value = reportErrorMessage(error);
+    } finally {
+        reportRequesting.value = false;
+    }
+}
 function cart() {
     message.value = '장바구니 기능은 이번 가상 피팅 연동 범위에 포함되지 않습니다.';
 }
-onMounted(() => {
-    if (!isMock) load();
-});
+watch(() => [route.params.id, report.value], load, { immediate: true });
+watch(
+    () => shop.member?.memberId,
+    (memberId, previousId) => {
+        if (previousId === undefined || memberId === previousId) return;
+        controller?.abort();
+        response.value = null;
+        reportResponse.value = null;
+        if (memberId != null) load();
+    },
+);
 onUnmounted(() => {
     controller?.abort();
     if (originalObjectUrl) URL.revokeObjectURL(originalObjectUrl);
@@ -116,16 +227,11 @@ onUnmounted(() => {
                     </div>
                 </div>
                 <div class="aa-report-summary">
-                    <p>{{ result.report }}</p>
+                    <p v-if="!report">{{ result.report }}</p>
                     <div v-if="report" class="aa-report-sections">
-                        <article v-for="item in result.items" :key="item.productId">
-                            <h3>{{ item.productName }}</h3>
-                            <p>
-                                핏: {{ item.fit || '정보 없음' }} · 기장:
-                                {{ item.length || '정보 없음' }} · 소재:
-                                {{ item.material || '정보 없음' }}
-                            </p>
-                        </article>
+                        <p class="notice">
+                            Mock 미리보기는 스타일링 분석 결과를 생성하거나 대신 표시하지 않습니다.
+                        </p>
                     </div>
                 </div>
                 <div class="stack">
@@ -133,7 +239,7 @@ onUnmounted(() => {
                         {{ result.saved ? '보관 해제' : '코디 저장' }}</button><RouterLink
                         class="btn"
                         :to="'/fitting/results/' + result.id + '/report'"
-                        >AI 착장 이유 보기 (샘플)</RouterLink
+                        >스타일링 리포트 보기</RouterLink
                     ><RouterLink class="btn" to="/fitting/closet">착장 비교 및 보관함</RouterLink
                     ><button class="btn" @click="cart">장바구니 담기 (Mock)</button
                     ><RouterLink class="btn" to="/fitting">다시 피팅하기</RouterLink>
@@ -208,13 +314,148 @@ onUnmounted(() => {
                         >
                     </div>
                 </div>
-                <p v-if="report" class="notice">
-                    스타일링 리포트 API 연동은 다음 단계에서 제공됩니다.
-                </p>
                 <div class="stack">
                     <RouterLink class="btn btn-primary" to="/fitting/closet">착장 보관함</RouterLink
                     ><RouterLink class="btn" to="/fitting">새 피팅 요청</RouterLink>
                 </div>
+                <RouterLink
+                    v-if="!report"
+                    class="btn aa-report-link"
+                    :to="`/fitting/results/${response.fittingId}/report`"
+                >
+                    스타일링 리포트 보기
+                </RouterLink>
+                <section
+                    v-if="report"
+                    class="aa-report-summary aa-styling-report"
+                    aria-live="polite"
+                >
+                    <template v-if="reportStatus === 'COMPLETED'">
+                        <p class="eyebrow">
+                            {{
+                                reportResponse.analysisType === 'GENERAL'
+                                    ? 'GENERAL GUIDE'
+                                    : 'PERSONALIZED REPORT'
+                            }}
+                        </p>
+                        <h3 class="aa-report-heading">스타일링 분석</h3>
+                        <p v-if="reportResponse.summary">{{ reportResponse.summary }}</p>
+                        <article
+                            v-for="analysis in reportResponse.productAnalyses || []"
+                            :key="analysis.productId"
+                            class="aa-report-product"
+                        >
+                            <h3>
+                                {{
+                                    response.products.find(
+                                        (product) => product.productId === analysis.productId,
+                                    )?.productName || `상품 ${analysis.productId}`
+                                }}
+                            </h3>
+                            <p v-if="analysis.suitabilityReason">
+                                {{ analysis.suitabilityReason }}
+                            </p>
+                            <div v-if="analysis.designElements?.length">
+                                <strong>디자인 요소</strong>
+                                <ul>
+                                    <li
+                                        v-for="(element, index) in analysis.designElements"
+                                        :key="index"
+                                    >
+                                        {{ element }}
+                                    </li>
+                                </ul>
+                            </div>
+                            <div v-if="analysis.considerations?.length">
+                                <strong>고려 사항</strong>
+                                <ul>
+                                    <li
+                                        v-for="(consideration, index) in analysis.considerations"
+                                        :key="index"
+                                    >
+                                        {{ consideration }}
+                                    </li>
+                                </ul>
+                            </div>
+                        </article>
+                        <div v-if="reportResponse.stylingTips?.length" class="aa-report-list">
+                            <h3>스타일링 팁</h3>
+                            <ul>
+                                <li v-for="(tip, index) in reportResponse.stylingTips" :key="index">
+                                    {{ tip }}
+                                </li>
+                            </ul>
+                        </div>
+                        <div
+                            v-if="reportResponse.alternativeSuggestions?.length"
+                            class="aa-report-list"
+                        >
+                            <h3>대체 제안</h3>
+                            <ul>
+                                <li
+                                    v-for="(
+                                        suggestion, index
+                                    ) in reportResponse.alternativeSuggestions"
+                                    :key="index"
+                                >
+                                    {{ suggestion }}
+                                </li>
+                            </ul>
+                        </div>
+                        <p class="tiny">
+                            리포트 {{ reportResponse.reportVersion || '' }} · 모델
+                            {{ reportResponse.modelVersion || '정보 없음' }}
+                        </p>
+                    </template>
+                    <template
+                        v-else-if="reportStatus === 'PENDING' || reportStatus === 'PROCESSING'"
+                    >
+                        <p class="eyebrow">{{ reportStatus }}</p>
+                        <h3>스타일링 리포트를 준비하고 있습니다.</h3>
+                        <p>화면을 나갔다 돌아와도 저장된 리포트 상태를 다시 조회합니다.</p>
+                        <p v-if="reportMessage" class="error-text" role="status">
+                            {{ reportMessage }}
+                        </p>
+                        <button class="btn" :disabled="reportRequesting" @click="requestReport">
+                            상태 다시 확인
+                        </button>
+                    </template>
+                    <template v-else-if="reportStatus === 'FAILED'">
+                        <h3>리포트 생성에 실패했습니다.</h3>
+                        <p>
+                            {{
+                                reportErrorMessage({
+                                    code: reportResponse.errorCode,
+                                    message: '다시 요청해 주세요.',
+                                })
+                            }}
+                        </p>
+                        <small v-if="reportResponse.errorCode"
+                            >오류 코드: {{ reportResponse.errorCode }}</small
+                        >
+                        <button
+                            class="btn btn-primary"
+                            :disabled="reportRequesting"
+                            @click="requestReport"
+                        >
+                            {{ reportRequesting ? '요청 중…' : '다시 요청' }}
+                        </button>
+                    </template>
+                    <template v-else>
+                        <h3>스타일링 리포트</h3>
+                        <p>가상 피팅 결과와 체형 정보를 바탕으로 분석을 요청할 수 있습니다.</p>
+                        <p v-if="reportMessage" class="error-text" role="alert">
+                            {{ reportMessage }}
+                        </p>
+                        <button
+                            class="btn btn-primary"
+                            :disabled="reportRequesting"
+                            @click="requestReport"
+                        >
+                            {{ reportRequesting ? '요청 중…' : '리포트 생성' }}
+                        </button>
+                    </template>
+                </section>
             </aside>
         </div>
     </template>
