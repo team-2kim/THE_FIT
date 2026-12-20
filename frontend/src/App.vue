@@ -3,6 +3,7 @@ import { ref, onMounted, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useShop } from './store.js';
 import { isMock } from './api/index.js';
+import HeartIcon from './components/HeartIcon.vue';
 const s = useShop(),
     router = useRouter(),
     route = useRoute();
@@ -57,7 +58,7 @@ async function logout() {
             <div class="header-account">
                 <RouterLink v-if="isMock" to="/cart">장바구니</RouterLink
                 ><RouterLink to="/wishlist">
-                    ♡ 찜
+                    <HeartIcon :size="17" /> 찜
                     <span v-if="s.member">{{ s.wishlist.length }}</span> </RouterLink
                 ><template v-if="s.member"
                     ><RouterLink to="/mypage">{{ s.member.nickname }} 님</RouterLink

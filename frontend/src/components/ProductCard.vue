@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue';
 import { useShop } from '../store.js';
 import { useRouter, useRoute } from 'vue-router';
+import HeartIcon from './HeartIcon.vue';
 
 const props = defineProps({ product: Object });
 const s = useShop(),
@@ -37,7 +38,7 @@ async function toggle() {
                 :disabled="busy"
                 @click="toggle"
             >
-                {{ liked ? '♥' : '♡' }}</button
+                <HeartIcon :active="liked" /></button
             ><span
                 v-if="product.status === 'OFF_SALE' || !product.stockQuantity"
                 class="image-badge"
