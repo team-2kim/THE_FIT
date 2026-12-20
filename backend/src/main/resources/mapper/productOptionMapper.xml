@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.product.model.dao.ProductOptionDao">
+
+    <!-- 상품 상세에서 활성화된 옵션과 옵션별 재고 조회 -->
+    <select id="findActiveOptionsByProductId"
+            resultType="com.theFit.domain.product.model.dto.ProductOption">
+
+        SELECT
+            product_option_id,
+            product_id,
+            color,
+            size,
+            stock_quantity,
+            display_order
+        FROM product_options
+        WHERE product_id = #{productId}
+          AND is_active = TRUE
+        ORDER BY display_order ASC, product_option_id ASC
+
+    </select>
+
+</mapper>

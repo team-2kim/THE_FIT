@@ -26,7 +26,7 @@
         <result property="neckline" column="neckline"/>
         <result property="material" column="material"/>
 
-        <result property="stockQuantity" column="stock_quantity"/>
+        <result property="stockQuantity" column="stock_quantity" javaType="java.lang.Long"/>
         <result property="status" column="status"/>
 
         <result property="createdAt" column="created_at"/>
@@ -50,10 +50,22 @@
         p.length,
         p.neckline,
         p.material,
-        p.stock_quantity,
+        CAST(COALESCE(option_stock.stock_quantity, 0) AS SIGNED) AS stock_quantity,
         p.status,
         p.created_at,
         p.updated_at
+
+    </sql>
+
+    <!-- 활성 옵션 재고를 상품별로 먼저 집계하여 이미지/옵션 개수로 재고가 중복되지 않도록 합니다. -->
+    <sql id="activeOptionStockJoin">
+        LEFT JOIN (
+            SELECT product_id, SUM(stock_quantity) AS stock_quantity
+            FROM product_options
+            WHERE is_active = TRUE
+            GROUP BY product_id
+        ) option_stock
+        ON option_stock.product_id = p.product_id
 
     </sql>
 
@@ -71,6 +83,8 @@
         LEFT JOIN product_images pi
         ON p.product_id = pi.product_id
         AND pi.display_order = 0
+
+        <include refid="com.theFit.domain.product.model.dao.ProductDao.activeOptionStockJoin"/>
 
     </sql>
 
@@ -178,7 +192,7 @@
                p.product_name,
                p.price,
                p.status,
-               p.stock_quantity,
+               CAST(COALESCE(option_stock.stock_quantity, 0) AS SIGNED) AS stock_quantity,
                c.category_code,
                pi.image_url AS image_key
         FROM products p
@@ -186,6 +200,7 @@
         LEFT JOIN product_images pi
                ON pi.product_id = p.product_id
               AND pi.display_order = 0
+        <include refid="activeOptionStockJoin"/>
         WHERE p.product_id IN
         <foreach collection="productIds" item="productId"
                  open="(" separator="," close=")">

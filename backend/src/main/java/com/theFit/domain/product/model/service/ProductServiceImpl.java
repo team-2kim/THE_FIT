@@ -1,10 +1,13 @@
 package com.theFit.domain.product.model.service;
 
 import com.theFit.domain.product.model.dao.ProductDao;
+import com.theFit.domain.product.model.dao.ProductOptionDao;
 import com.theFit.domain.product.model.dto.ProductResponse;
 import com.theFit.domain.product.model.dto.ProductSearchRequest;
 import com.theFit.domain.product.model.dto.ProductDetailResponse;
 import com.theFit.domain.product.model.dto.ProductImageResponse;
+import com.theFit.domain.product.model.dto.ProductOption;
+import com.theFit.domain.product.model.dto.ProductOptionResponse;
 
 import com.theFit.global.exception.BusinessException;
 import com.theFit.global.exception.CommonErrorCode;
@@ -21,6 +24,7 @@ import java.util.List;
 public class ProductServiceImpl implements ProductService {
 
     private final ProductDao productDao;
+    private final ProductOptionDao productOptionDao;
     private final ProductImageService productImageService;
 
     @Override
@@ -32,13 +36,18 @@ public class ProductServiceImpl implements ProductService {
         List<ProductResponse> products =
                 productDao.findProducts(request);
 
-        products.forEach(product ->
-                product.setImageUrl(
-                        productImageService.resolveImageUrl(
-                                product.getImageUrl()
-                        )
-                )
-        );
+        products.forEach(product -> {
+            Long stockQuantity = product.getStockQuantity() == null
+                    ? 0L
+                    : product.getStockQuantity();
+            product.setStockQuantity(stockQuantity);
+            product.setSoldOut(stockQuantity <= 0);
+            product.setImageUrl(
+                    productImageService.resolveImageUrl(
+                            product.getImageUrl()
+                    )
+            );
+        });
 
         return products;
     }
@@ -63,6 +72,22 @@ public class ProductServiceImpl implements ProductService {
                     CommonErrorCode.NOT_FOUND
             );
         }
+
+        List<ProductOption> activeOptions = productOptionDao
+                .findActiveOptionsByProductId(productId);
+        if (activeOptions == null) {
+            activeOptions = List.of();
+        }
+
+        List<ProductOptionResponse> options = activeOptions.stream()
+                .map(ProductOptionResponse::from)
+                .toList();
+
+        long stockQuantity = 0L;
+        for (ProductOptionResponse option : options) {
+            stockQuantity = Math.addExact(stockQuantity, option.stockQuantity());
+        }
+        product.setStockQuantity(stockQuantity);
 
         List<ProductImageResponse> images =
                 productDao.findImagesByProductId(productId)
@@ -89,7 +114,8 @@ public class ProductServiceImpl implements ProductService {
 
         return ProductDetailResponse.from(
                 product,
-                images
+                images,
+                options
         );
     }
 }
