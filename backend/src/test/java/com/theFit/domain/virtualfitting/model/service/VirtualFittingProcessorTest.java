@@ -11,6 +11,7 @@ import com.theFit.domain.virtualfitting.model.dao.VirtualFittingDao;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingProduct;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord;
 import com.theFit.domain.virtualfitting.storage.FittingImageValidator;
+import com.theFit.domain.virtualfitting.storage.SampleModelStorage;
 import com.theFit.domain.virtualfitting.storage.VirtualFittingImageStorage;
 import com.theFit.domain.virtualfitting.storage.VirtualFittingResultStorage;
 import com.theFit.global.exception.BusinessException;
@@ -31,6 +32,7 @@ class VirtualFittingProcessorTest {
     private VirtualFittingAiClient aiClient;
     private VirtualFittingStateService stateService;
     private VirtualFittingProcessor processor;
+    private SampleModelStorage sampleModelStorage;
 
     @BeforeEach
     void setUp() {
@@ -41,9 +43,10 @@ class VirtualFittingProcessorTest {
         resultStorage = mock(VirtualFittingResultStorage.class);
         aiClient = mock(VirtualFittingAiClient.class);
         stateService = mock(VirtualFittingStateService.class);
+        sampleModelStorage = mock(SampleModelStorage.class);
         processor = new VirtualFittingProcessor(
                 fittingDao, memberImageDao, memberImageStorage, productImageStorage,
-                resultStorage, new FittingImageValidator(), aiClient, stateService
+                resultStorage, new FittingImageValidator(), aiClient, stateService, sampleModelStorage
         );
         VirtualFittingRecord fitting = fitting();
         when(fittingDao.findById(501L)).thenReturn(fitting);
@@ -71,6 +74,24 @@ class VirtualFittingProcessorTest {
         verify(resultStorage).upload(7L, jpeg());
         verify(stateService).complete(501L, "virtual-fittings/7/result.jpg", "VTO_V1");
         verify(stateService, never()).fail(anyLong(), anyString());
+    }
+
+    @Test
+    void passesRecordedSampleModelToAiWithoutReadingMemberPhoto() {
+        VirtualFittingRecord fitting = fitting();
+        fitting.setImageId(null);
+        fitting.setSampleBodyType("STRAIGHT");
+        when(fittingDao.findById(501L)).thenReturn(fitting);
+        when(sampleModelStorage.read("STRAIGHT")).thenReturn(png());
+
+        processor.process(501L);
+
+        var request = org.mockito.ArgumentCaptor.forClass(VirtualFittingAiRequest.class);
+        verify(aiClient).generate(request.capture());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(png(), request.getValue().personImage().bytes());
+        org.junit.jupiter.api.Assertions.assertEquals("image/png", request.getValue().personImage().contentType());
+        verifyNoInteractions(memberImageDao, memberImageStorage);
+        verify(stateService).complete(501L, "virtual-fittings/7/result.jpg", "VTO_V1");
     }
 
     @Test

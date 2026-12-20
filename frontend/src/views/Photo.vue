@@ -1,7 +1,8 @@
 <script setup>
-import { onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
 
 import { api, isMock } from '../api/index.js';
+import { getPhotoSample, getSampleModel } from '../api/photo-domain.js';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
 
@@ -11,6 +12,15 @@ const preview = ref('');
 const consent = ref(false);
 const error = ref('');
 const busy = ref(false);
+const failedSampleSrc = ref('');
+const sampleModel = computed(() =>
+    getPhotoSample({
+        profile: shop.profile,
+        photo: shop.photo,
+        photoUrl: shop.photoUrl,
+        preview: preview.value,
+    }),
+);
 
 function pick(event) {
     const selected = event.target.files?.[0];
@@ -69,12 +79,20 @@ async function upload() {
 
 async function sample() {
     busy.value = true;
+    error.value = '';
 
     try {
-        const response = await fetch('/images/model.jpg');
+        const model = getSampleModel(shop.profile);
+        const response = await fetch(model?.src || '/images/model.jpg');
         if (!response.ok) throw new Error('샘플 이미지를 찾을 수 없습니다.');
         const blob = await response.blob();
-        await uploadPhoto(new File([blob], 'sample-model.jpg', { type: 'image/jpeg' }));
+        const type = model ? 'image/png' : 'image/jpeg';
+        if (blob.type !== type) throw new Error('샘플 이미지를 불러올 수 없습니다.');
+        await uploadPhoto(
+            new File([blob], model?.filename || 'sample-model.jpg', {
+                type,
+            }),
+        );
     } catch (uploadError) {
         error.value = uploadError.message;
     } finally {
@@ -114,13 +132,28 @@ onUnmounted(() => {
                     :src="preview || shop.photoUrl"
                     alt="전신사진 미리보기"
                 />
+                <img
+                    v-else-if="sampleModel && failedSampleSrc !== sampleModel.src"
+                    :key="sampleModel.src"
+                    :src="sampleModel.src"
+                    :alt="`${sampleModel.label} 체형 샘플 모델`"
+                    @error="failedSampleSrc = sampleModel.src"
+                />
                 <div v-else class="muted">
-                    {{ shop.photo ? '사진을 불러올 수 없습니다.' : '등록된 사진이 없습니다.' }}
+                    {{
+                        shop.photo
+                            ? '사진을 불러올 수 없습니다.'
+                            : sampleModel
+                              ? '샘플 이미지를 불러올 수 없습니다.'
+                              : '등록된 사진이 없습니다.'
+                    }}
                 </div>
             </div>
             <div class="row between aa-photo-footer">
                 <span class="small muted">{{
-                    shop.photo?.originalFilename || 'ORIGINAL PHOTO'
+                    file?.name ||
+                    shop.photo?.originalFilename ||
+                    (sampleModel ? `${sampleModel.label} 체형 샘플 모델` : 'ORIGINAL PHOTO')
                 }}</span>
                 <button v-if="shop.photo" class="text-button" @click="remove">삭제</button>
             </div>

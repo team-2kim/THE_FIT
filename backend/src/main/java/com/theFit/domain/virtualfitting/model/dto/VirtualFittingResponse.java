@@ -11,9 +11,9 @@ public record VirtualFittingResponse(
         String status,
         @Schema(description = "요청 순서대로 정렬된 피팅 상품 목록")
         List<Product> products,
-        @Schema(description = "피팅에 사용한 회원 전신사진 식별자", example = "32")
+        @Schema(description = "피팅에 사용한 회원 전신사진 식별자 (샘플 모델일 경우 null)", example = "32")
         Long originalImageId,
-        @Schema(description = "원본 사진이 여전히 활성일 때 사용할 회원 인증 콘텐츠 URL")
+        @Schema(description = "원본 회원 사진의 인증 콘텐츠 URL 또는 샘플 모델의 공개 이미지 경로")
         String originalImageUrl,
         @Schema(description = "COMPLETED 상태에서만 발급되는 임시 결과 이미지 URL")
         String resultImageUrl,

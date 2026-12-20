@@ -12,6 +12,7 @@ import lombok.Setter;
 public class VirtualFittingRequestItem {
     private Long fittingId;
     private Long imageId;
+    private String sampleBodyType;
     private Long productId;
     private Integer displayOrder;
     private String status;

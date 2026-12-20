@@ -1,5 +1,7 @@
 package com.theFit.domain.virtualfitting.model.service;
 
+import com.theFit.domain.bodyprofile.model.dao.BodyProfileDao;
+import com.theFit.domain.bodyprofile.model.dto.BodyProfileResponse;
 import com.theFit.domain.memberimage.model.dao.MemberImageDao;
 import com.theFit.domain.memberimage.model.dto.MemberImage;
 import com.theFit.domain.product.model.dao.ProductDao;
@@ -17,17 +19,20 @@ import com.theFit.domain.virtualfitting.model.dto.VirtualFittingResponse;
 import com.theFit.domain.virtualfitting.model.VirtualFittingQueueCapacity;
 import com.theFit.domain.virtualfitting.storage.VirtualFittingImageStorage;
 import com.theFit.domain.virtualfitting.storage.VirtualFittingResultStorage;
+import com.theFit.domain.virtualfitting.storage.SampleModelStorage;
 import com.theFit.global.exception.BusinessException;
 import com.theFit.global.exception.CommonErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,6 +50,8 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
     private final ProductImageService productImageService;
     private final VirtualFittingImageStorage productImageStorage;
     private final VirtualFittingResultStorage resultStorage;
+    private final BodyProfileDao bodyProfileDao;
+    private final JsonMapper jsonMapper;
 
     @Override
     @Transactional
@@ -73,8 +80,16 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
             throw new BusinessException(CommonErrorCode.UNAUTHORIZED);
         }
         MemberImage personImage = memberImageDao.findActiveImage(memberId);
+        Long imageId = personImage == null ? null : personImage.getImageId();
+        String sampleBodyType = null;
         if (personImage == null) {
-            throw new BusinessException(VirtualFittingErrorCode.MEMBER_IMAGE_NOT_FOUND);
+            var profile = bodyProfileDao.findByMemberId(memberId);
+            if (profile != null && "COMPLETED".equals(profile.getAnalysisStatus())) {
+                sampleBodyType = BodyProfileResponse.from(profile, jsonMapper).fittingBodyType();
+            }
+            if (!SampleModelStorage.supports(sampleBodyType)) {
+                throw new BusinessException(VirtualFittingErrorCode.MEMBER_IMAGE_NOT_FOUND);
+            }
         }
 
         List<VirtualFittingProductCandidate> candidates =
@@ -117,7 +132,8 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
 
         CreateVirtualFittingResponse duplicate = findDuplicate(
                 memberId,
-                personImage.getImageId(),
+                imageId,
+                sampleBodyType,
                 request.productIds()
         );
         if (duplicate != null) {
@@ -135,7 +151,8 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
 
         VirtualFittingRecord fitting = new VirtualFittingRecord();
         fitting.setMemberId(memberId);
-        fitting.setImageId(personImage.getImageId());
+        fitting.setImageId(imageId);
+        fitting.setSampleBodyType(sampleBodyType);
         fitting.setRequestId(UUID.randomUUID().toString());
         fitting.setStatus("PENDING");
         if (virtualFittingDao.insert(fitting) != 1) {
@@ -179,10 +196,10 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
                 ))
                 .toList();
 
-        String originalImageUrl = memberImageDao.findActiveImageById(
-                memberId,
-                fitting.getImageId()
-        ) == null ? null : ORIGINAL_IMAGE_URL + fitting.getImageId();
+        String originalImageUrl = fitting.getImageId() == null
+                ? SampleModelStorage.publicUrl(fitting.getSampleBodyType())
+                : (memberImageDao.findActiveImageById(memberId, fitting.getImageId()) == null
+                        ? null : ORIGINAL_IMAGE_URL + fitting.getImageId());
         String resultImageUrl = "COMPLETED".equals(fitting.getStatus())
                 && fitting.getResultImageKey() != null
                 ? resultStorage.createPresignedUrl(fitting.getResultImageKey())
@@ -207,6 +224,7 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
     private CreateVirtualFittingResponse findDuplicate(
             Long memberId,
             Long imageId,
+            String sampleBodyType,
             List<Long> productIds
     ) {
         Set<Long> requestedIds = new HashSet<>(productIds);
@@ -221,7 +239,9 @@ public class VirtualFittingServiceImpl implements VirtualFittingService {
             Set<Long> existingIds = fittingItems.stream()
                     .map(VirtualFittingRequestItem::getProductId)
                     .collect(java.util.stream.Collectors.toSet());
-            if (first.getImageId().equals(imageId) && existingIds.equals(requestedIds)) {
+            if (Objects.equals(first.getImageId(), imageId)
+                    && Objects.equals(first.getSampleBodyType(), sampleBodyType)
+                    && existingIds.equals(requestedIds)) {
                 return new CreateVirtualFittingResponse(
                         first.getFittingId(), first.getStatus(), first.getCreatedAt()
                 );

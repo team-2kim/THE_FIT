@@ -11,6 +11,7 @@ import com.theFit.domain.virtualfitting.model.dao.VirtualFittingDao;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingProduct;
 import com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord;
 import com.theFit.domain.virtualfitting.storage.FittingImageValidator;
+import com.theFit.domain.virtualfitting.storage.SampleModelStorage;
 import com.theFit.domain.virtualfitting.storage.VirtualFittingImageStorage;
 import com.theFit.domain.virtualfitting.storage.VirtualFittingResultStorage;
 import com.theFit.global.exception.BusinessException;
@@ -33,6 +34,7 @@ public class VirtualFittingProcessor {
     private final FittingImageValidator imageValidator;
     private final VirtualFittingAiClient aiClient;
     private final VirtualFittingStateService stateService;
+    private final SampleModelStorage sampleModelStorage;
 
     public void process(Long fittingId) {
         String uploadedResultKey = null;
@@ -42,14 +44,21 @@ public class VirtualFittingProcessor {
                 return;
             }
 
-            MemberImage personImage = memberImageDao.findActiveImageById(
-                    fitting.getMemberId(), fitting.getImageId()
-            );
-            if (personImage == null) {
-                throw new BusinessException(VirtualFittingErrorCode.MEMBER_IMAGE_NOT_FOUND);
+            byte[] personBytes;
+            String personContentType;
+            if (fitting.getImageId() == null) {
+                personBytes = sampleModelStorage.read(fitting.getSampleBodyType());
+                personContentType = imageValidator.validate(personBytes, "image/png");
+            } else {
+                MemberImage personImage = memberImageDao.findActiveImageById(
+                        fitting.getMemberId(), fitting.getImageId()
+                );
+                if (personImage == null) {
+                    throw new BusinessException(VirtualFittingErrorCode.MEMBER_IMAGE_NOT_FOUND);
+                }
+                personBytes = memberImageStorage.read(personImage.getImageKey());
+                personContentType = imageValidator.validate(personBytes, personImage.getContentType());
             }
-            byte[] personBytes = memberImageStorage.read(personImage.getImageKey());
-            imageValidator.validate(personBytes, personImage.getContentType());
 
             List<VirtualFittingProduct> selectedProducts =
                     virtualFittingDao.findProductsByFittingId(fittingId);
@@ -76,7 +85,7 @@ public class VirtualFittingProcessor {
                             fitting.getRequestId(),
                             new VirtualFittingAiRequest.Image(
                                     personBytes,
-                                    personImage.getContentType()
+                                    personContentType
                             ),
                             garments
                     )

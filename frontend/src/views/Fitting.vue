@@ -6,6 +6,7 @@ import ProductCard from '../components/ProductCard.vue';
 import { api, isMock } from '../api/index.js';
 import { selectItem } from '../api/preview-domain.js';
 import { toggleFittingProduct } from '../api/fitting-domain.js';
+import { getPhotoSample } from '../api/photo-domain.js';
 import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
 
@@ -31,8 +32,16 @@ const items = computed(() =>
             p.productName.includes(search.value),
     ),
 );
-const photoSrc = computed(() => (isMock ? s.photo?.imageUrl || '' : s.photoUrl));
-const hasPhoto = computed(() => Boolean(photoSrc.value));
+const personalPhotoSrc = computed(() => (isMock ? s.photo?.imageUrl || '' : s.photoUrl));
+const sampleModel = computed(() =>
+    getPhotoSample({ profile: s.profile, photo: s.photo, photoUrl: personalPhotoSrc.value }),
+);
+const photoSrc = computed(() => personalPhotoSrc.value || sampleModel.value?.src || '');
+const failedPhotoSrc = ref('');
+const hasPhoto = computed(() => Boolean(photoSrc.value) && failedPhotoSrc.value !== photoSrc.value);
+watch(photoSrc, () => {
+    failedPhotoSrc.value = '';
+});
 const selectionMessages = {
     TOO_MANY_PRODUCTS: '상품은 최대 4개까지 선택할 수 있습니다.',
     DUPLICATE_CATEGORY: '같은 의류 분류 상품은 하나만 선택할 수 있습니다.',
@@ -75,7 +84,7 @@ onMounted(() => {
 async function run() {
     if (busy.value || !selected.value.length) return;
     if (!hasPhoto.value) {
-        error.value = '가상 피팅을 시작하려면 활성 전신사진을 등록해 주세요.';
+        error.value = '가상 피팅을 시작하려면 전신사진을 등록하거나 체형 분석을 완료해 주세요.';
         return;
     }
     if (selected.value.some((item) => !item.stockQuantity || item.status !== 'ON_SALE')) {
@@ -119,6 +128,8 @@ async function run() {
             VIRTUAL_FITTING_QUEUE_FULL: '요청이 잠시 몰리고 있습니다. 잠시 후 다시 시도해 주세요.',
             INVALID_PRODUCT_COMBINATION: '선택한 상품 조합을 다시 확인해 주세요.',
             NO_ACTIVE_MEMBER_IMAGE: '활성 전신사진을 등록한 뒤 다시 시도해 주세요.',
+            MEMBER_IMAGE_NOT_FOUND: '전신사진을 등록하거나 체형 분석을 완료해 주세요.',
+            SAMPLE_MODEL_NOT_FOUND: '체형 샘플 모델 이미지를 찾을 수 없습니다.',
             PRODUCT_NOT_ON_SALE: '판매가 종료된 상품이 포함되어 있습니다.',
             PRODUCT_OUT_OF_STOCK: '품절된 상품은 가상 피팅에 사용할 수 없습니다.',
         };
@@ -186,15 +197,26 @@ async function run() {
         </section>
         <section class="fitting-photo-column" data-fit-pane="photo">
             <div class="fitting-preview">
-                <span class="preview-label">ORIGINAL PHOTO</span
-                ><img v-if="photoSrc" :src="photoSrc" alt="원본 전신사진" /><span
-                    v-else
-                    class="muted"
-                    >전신사진을 등록해 주세요.</span
-                >
+                <span class="preview-label">{{
+                    sampleModel ? 'SAMPLE MODEL' : 'ORIGINAL PHOTO'
+                }}</span>
+                <img
+                    v-if="hasPhoto"
+                    :key="photoSrc"
+                    :src="photoSrc"
+                    :alt="sampleModel ? `${sampleModel.label} 체형 샘플 모델` : '원본 전신사진'"
+                    @error="failedPhotoSrc = photoSrc"
+                />
+                <span v-else class="muted">{{
+                    photoSrc
+                        ? '사진을 불러올 수 없습니다.'
+                        : '전신사진을 등록하거나 체형 분석을 완료해 주세요.'
+                }}</span>
             </div>
             <div class="fitting-meta">
-                <span>내 전신사진</span><RouterLink to="/photo">등록 / 변경 →</RouterLink>
+                <span>{{
+                    sampleModel ? `${sampleModel.label} 체형 샘플 모델` : '내 전신사진'
+                }}</span><RouterLink to="/photo">등록 / 변경 →</RouterLink>
             </div>
         </section>
         <section class="fitting-panel fitting-details" data-fit-pane="outfit">
@@ -214,13 +236,6 @@ async function run() {
                     </p>
                     <RouterLink to="/profile">프로필 확인 →</RouterLink>
                 </div>
-                <p class="notice">
-                    {{
-                        isMock
-                            ? '개발용 샘플 이미지로 화면 흐름을 확인합니다. 실제 합성 결과가 아닙니다.'
-                            : '생성 요청은 백엔드에서 처리하며 완료될 때까지 이 화면에서 상태를 확인합니다.'
-                    }}
-                </p>
                 <label v-if="isMock" class="field"
                     >테스트 상태<select v-model="scenario">
                         <option value="success">성공</option>

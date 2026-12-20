@@ -130,6 +130,7 @@ function showError(code) {
         VIRTUAL_FITTING_TIMEOUT: 'AI 처리 시간이 초과되었습니다.',
         VIRTUAL_FITTING_AI_FAILED: 'AI가 피팅 이미지를 생성하지 못했습니다.',
         INVALID_AI_RESPONSE: 'AI 응답을 확인할 수 없습니다.',
+        SAMPLE_MODEL_NOT_FOUND: '체형 샘플 모델 이미지를 찾을 수 없습니다.',
     };
     return known[code] || '피팅 처리가 실패했습니다. 잠시 후 새 요청을 시도해 주세요.';
 }

@@ -37,6 +37,24 @@ class VirtualFittingDaoIntegrationTest {
     private SqlSessionTemplate sqlSessionTemplate;
 
     @Test
+    void persistsSampleBodyTypeWithoutMemberImage() {
+        Long memberId = createMember();
+        Long topId = insertProduct("T_SHIRT", "샘플 모델 피팅");
+        VirtualFittingRecord fitting = new VirtualFittingRecord();
+        fitting.setMemberId(memberId);
+        fitting.setSampleBodyType("WAVE");
+        fitting.setRequestId(UUID.randomUUID().toString());
+        assertEquals(1, virtualFittingDao.insert(fitting));
+        assertEquals(1, virtualFittingDao.insertProducts(List.of(
+                fittingProduct(fitting.getFittingId(), topId, "TOP", 0))));
+
+        var saved = virtualFittingDao.findByMemberAndId(memberId, fitting.getFittingId());
+        assertNull(saved.getImageId());
+        assertEquals("WAVE", saved.getSampleBodyType());
+        assertEquals("WAVE", virtualFittingDao.findActiveRequestItems(memberId).getFirst().getSampleBodyType());
+    }
+
+    @Test
     void persistsRequestAndOrderedProductsAndReadsOffSaleHistory() {
         Long memberId = createMember();
         Long imageId = insertMemberImage(memberId);
