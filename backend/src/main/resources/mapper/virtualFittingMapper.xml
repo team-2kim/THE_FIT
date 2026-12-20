@@ -10,6 +10,7 @@
         <id property="fittingId" column="fitting_id"/>
         <result property="memberId" column="member_id"/>
         <result property="imageId" column="image_id"/>
+        <result property="sampleBodyType" column="sample_body_type"/>
         <result property="requestId" column="request_id"/>
         <result property="status" column="fitting_status"/>
         <result property="resultImageKey" column="result_image_key"/>
@@ -45,9 +46,9 @@
             parameterType="com.theFit.domain.virtualfitting.model.dto.VirtualFittingRecord"
             useGeneratedKeys="true" keyProperty="fittingId" keyColumn="fitting_id">
         INSERT INTO virtual_fittings (
-            member_id, image_id, request_id, fitting_status
+            member_id, image_id, sample_body_type, request_id, fitting_status
         ) VALUES (
-            #{memberId}, #{imageId}, #{requestId}, 'PENDING'
+            #{memberId}, #{imageId}, #{sampleBodyType}, #{requestId}, 'PENDING'
         )
     </insert>
 
@@ -213,6 +214,7 @@
     <select id="findActiveRequestItems" resultType="com.theFit.domain.virtualfitting.model.dto.VirtualFittingRequestItem">
         SELECT vf.fitting_id,
                vf.image_id,
+               vf.sample_body_type,
                vf.fitting_status AS status,
                vf.created_at,
                vfp.product_id,

@@ -13,6 +13,7 @@ public class VirtualFittingRecord {
     private Long fittingId;
     private Long memberId;
     private Long imageId;
+    private String sampleBodyType;
     private String requestId;
     private String status;
     private String resultImageKey;

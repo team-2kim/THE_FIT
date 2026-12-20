@@ -17,6 +17,12 @@ public enum VirtualFittingErrorCode implements ErrorCode {
             "등록된 전신사진이 없습니다."
     ),
 
+    SAMPLE_MODEL_NOT_FOUND(
+            HttpStatus.NOT_FOUND,
+            "SAMPLE_MODEL_NOT_FOUND",
+            "체형 샘플 모델 이미지를 찾을 수 없습니다."
+    ),
+
     PRODUCT_NOT_FOUND(
             HttpStatus.NOT_FOUND,
             "PRODUCT_NOT_FOUND",

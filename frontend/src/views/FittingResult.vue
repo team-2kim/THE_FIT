@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, isMock } from '../api/index.js';
+import { isSampleModelUrl } from '../api/photo-domain.js';
 import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
@@ -117,7 +118,9 @@ async function load() {
         if (originalObjectUrl) URL.revokeObjectURL(originalObjectUrl);
         originalObjectUrl = '';
         originalUrl.value = '';
-        if (data.originalImageId && data.originalImageUrl) {
+        if (!data.originalImageId && isSampleModelUrl(data.originalImageUrl)) {
+            originalUrl.value = data.originalImageUrl;
+        } else if (data.originalImageId && data.originalImageUrl) {
             try {
                 const blob = await api.getVirtualFittingOriginalImage(data.originalImageId, {
                     signal,
@@ -320,7 +323,14 @@ onUnmounted(() => {
                         <div v-else class="empty-state">
                             원본 전신사진을 현재 불러올 수 없습니다.
                         </div>
-                        <figcaption class="aa-figure-label">ORIGINAL PHOTO</figcaption>
+                        <figcaption class="aa-figure-label">
+                            {{
+                                !response.originalImageId &&
+                                isSampleModelUrl(response.originalImageUrl)
+                                    ? 'SAMPLE MODEL'
+                                    : 'ORIGINAL PHOTO'
+                            }}
+                        </figcaption>
                     </figure>
                     <figure>
                         <img

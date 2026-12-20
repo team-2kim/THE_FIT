@@ -1,5 +1,7 @@
 package com.theFit.domain.virtualfitting.model.service;
 
+import com.theFit.domain.bodyprofile.model.dao.BodyProfileDao;
+import com.theFit.domain.bodyprofile.model.dto.BodyProfile;
 import com.theFit.domain.memberimage.model.dao.MemberImageDao;
 import com.theFit.domain.memberimage.model.dto.MemberImage;
 import com.theFit.domain.product.model.dao.ProductDao;
@@ -19,6 +21,7 @@ import com.theFit.global.exception.CommonErrorCode;
 import com.theFit.global.exception.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -36,6 +39,7 @@ class VirtualFittingServiceImplTest {
     private VirtualFittingResultStorage resultStorage;
     private VirtualFittingImageStorage productImageStorage;
     private VirtualFittingServiceImpl service;
+    private BodyProfileDao bodyProfileDao;
 
     @BeforeEach
     void setUp() {
@@ -45,6 +49,7 @@ class VirtualFittingServiceImplTest {
         productImageService = mock(ProductImageService.class);
         resultStorage = mock(VirtualFittingResultStorage.class);
         productImageStorage = mock(VirtualFittingImageStorage.class);
+        bodyProfileDao = mock(BodyProfileDao.class);
         service = new VirtualFittingServiceImpl(
                 memberImageDao,
                 productDao,
@@ -53,7 +58,9 @@ class VirtualFittingServiceImplTest {
                 new GarmentCombinationValidator(),
                 productImageService,
                 productImageStorage,
-                resultStorage
+                resultStorage,
+                bodyProfileDao,
+                JsonMapper.builder().build()
         );
         when(memberImageDao.lockActiveMember(7L)).thenReturn(7L);
         when(memberImageDao.findActiveImage(7L)).thenReturn(personImage(11L));
@@ -82,6 +89,59 @@ class VirtualFittingServiceImplTest {
         assertEquals(1, products.size());
         assertEquals(0, products.getFirst().getDisplayOrder());
         assertEquals("TOP", products.getFirst().getGarmentCategory());
+    }
+
+    @Test
+    void createsFittingWithSampleWhenNoPhotoExists() {
+        when(memberImageDao.findActiveImage(7L)).thenReturn(null);
+        BodyProfile profile = new BodyProfile();
+        profile.setAnalysisStatus("COMPLETED");
+        profile.setBodyType("WAVE");
+        when(bodyProfileDao.findByMemberId(7L)).thenReturn(profile);
+        when(productDao.findVirtualFittingCandidates(List.of(101L)))
+                .thenReturn(List.of(candidate(101L, "T_SHIRT")));
+
+        service.create(7L, new CreateVirtualFittingRequest(List.of(101L)));
+
+        var captured = org.mockito.ArgumentCaptor.forClass(VirtualFittingRecord.class);
+        verify(fittingDao).insert(captured.capture());
+        assertNull(captured.getValue().getImageId());
+        assertEquals("WAVE", captured.getValue().getSampleBodyType());
+    }
+
+    @Test
+    void differentSampleTypesAreNotTreatedAsDuplicateRequests() {
+        when(memberImageDao.findActiveImage(7L)).thenReturn(null);
+        BodyProfile profile = new BodyProfile();
+        profile.setAnalysisStatus("COMPLETED");
+        profile.setBodyType("WAVE");
+        when(bodyProfileDao.findByMemberId(7L)).thenReturn(profile);
+        when(productDao.findVirtualFittingCandidates(List.of(101L)))
+                .thenReturn(List.of(candidate(101L, "T_SHIRT")));
+        VirtualFittingRequestItem existing = new VirtualFittingRequestItem();
+        existing.setFittingId(400L);
+        existing.setSampleBodyType("STRAIGHT");
+        existing.setProductId(101L);
+        existing.setStatus("PROCESSING");
+        when(fittingDao.findActiveRequestItems(7L)).thenReturn(List.of(existing));
+
+        assertEquals(501L, service.create(7L, new CreateVirtualFittingRequest(List.of(101L))).fittingId());
+        existing.setSampleBodyType("WAVE");
+        assertEquals(400L, service.create(7L, new CreateVirtualFittingRequest(List.of(101L))).fittingId());
+        verify(fittingDao, times(1)).insert(any());
+    }
+
+    @Test
+    void returnsRecordedSampleAsOriginalImage() {
+        var fitting = record(501L, 7L, null, "PENDING");
+        fitting.setSampleBodyType("NATURAL");
+        when(fittingDao.findByMemberAndId(7L, 501L)).thenReturn(fitting);
+
+        var response = service.get(7L, 501L);
+
+        assertNull(response.originalImageId());
+        assertEquals("/images/natural-model.png", response.originalImageUrl());
+        verify(memberImageDao, never()).findActiveImageById(anyLong(), any());
     }
 
     @Test
