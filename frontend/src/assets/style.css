@@ -952,6 +952,9 @@ input:disabled {
     padding-bottom: 20px;
     border-bottom: 1px solid #dedede;
 }
+.catalog-tools .result-count {
+    margin-left: auto;
+}
 .catalog-filter-row {
     display: flex;
     justify-content: space-between;
