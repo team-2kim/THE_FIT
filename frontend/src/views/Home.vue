@@ -1,6 +1,7 @@
 <script setup>
 import { useShop } from '../store.js';
 import ProductCard from '../components/ProductCard.vue';
+import HeartIcon from '../components/HeartIcon.vue';
 const s = useShop();
 const steps = [
     ['01 / DISCOVER', '나를 알아가는 설문', '답변으로 살펴보는 나의 체형 특성과 취향'],
@@ -69,7 +70,7 @@ const steps = [
             </div>
             <div class="story-steps">
                 <div>
-                    <strong>♡ 마음에 담기</strong>
+                    <strong><HeartIcon :size="18" /> 마음에 담기</strong>
                     <p>눈에 들어오는 상품을 하트로 모으기</p>
                 </div>
                 <div>

@@ -762,9 +762,6 @@ input:disabled {
     min-width: 32px;
     min-height: 32px;
 }
-.heart-btn.is-active .icon {
-    fill: #202020;
-}
 .image-badge {
     position: absolute;
     left: 10px;

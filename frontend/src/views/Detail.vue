@@ -5,6 +5,7 @@ import { ref, onMounted, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, isMock } from '../api/index.js';
 import { useShop } from '../store.js';
+import HeartIcon from '../components/HeartIcon.vue';
 const s = useShop(),
     route = useRoute(),
     r = useRouter(),
@@ -86,8 +87,8 @@ function addCart() {
                 <div class="button-row">
                     <button v-if="isMock" class="btn" :disabled="!p.stockQuantity" @click="addCart">
                         장바구니 담기</button
-                    ><button class="btn" :disabled="busy" @click="heart()">
-                        {{ liked ? '♥ 찜 해제' : '♡ 찜하기' }}</button
+                    ><button class="btn" :aria-pressed="liked" :disabled="busy" @click="heart()">
+                        <HeartIcon :active="liked" />{{ liked ? '찜 해제' : '찜하기' }}</button
                     ><button class="btn btn-primary" :disabled="busy" @click="heart(true)">
                         피팅룸에서 보기
                     </button>
