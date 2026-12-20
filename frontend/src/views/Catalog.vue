@@ -1,8 +1,9 @@
 <script setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useShop } from '../store.js';
 import { api } from '../api/index.js';
+import { getCatalogCategories } from '../api/domain.js';
 import PageHead from '../components/PageHead.vue';
 import ProductCard from '../components/ProductCard.vue';
 const s = useShop(),
@@ -12,6 +13,9 @@ const s = useShop(),
     loading = ref(false),
     error = ref(''),
     q = ref('');
+const catalogCategories = computed(() =>
+    getCatalogCategories(s.categories, route.query.categoryId),
+);
 let seq = 0;
 async function load() {
     let n = ++seq;
@@ -39,15 +43,17 @@ function set(k, v) {
         subtitle="나에게 어울리는 아이템을 발견해 보세요."
     />
     <div class="catalog-tools">
-        <div class="tabs">
+        <div v-if="catalogCategories.subcategories.length" class="tabs">
             <button
                 class="tab"
-                :class="{ active: !route.query.categoryId }"
-                @click="set('categoryId', '')"
+                :class="{
+                    active: catalogCategories.parentCategoryId === Number(route.query.categoryId),
+                }"
+                @click="set('categoryId', catalogCategories.parentCategoryId)"
             >
                 전체</button
             ><button
-                v-for="c in s.categories"
+                v-for="c in catalogCategories.subcategories"
                 :key="c.categoryId"
                 class="tab"
                 :class="{ active: String(c.categoryId) === route.query.categoryId }"
