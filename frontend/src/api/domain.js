@@ -22,6 +22,59 @@ export function getCatalogCategories(categories, categoryId) {
         : [];
     return { parentCategoryId, subcategories };
 }
+
+const hasNumericValue = (value) =>
+    value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+
+export function isProductSoldOut(product) {
+    if (typeof product?.soldOut === 'boolean') return product.soldOut;
+    return hasNumericValue(product?.stockQuantity) && Number(product.stockQuantity) <= 0;
+}
+
+export function isOptionSoldOut(option) {
+    if (typeof option?.soldOut === 'boolean') return option.soldOut;
+    return hasNumericValue(option?.stockQuantity) && Number(option.stockQuantity) <= 0;
+}
+
+export function getDefaultFreeOption(options) {
+    if (!Array.isArray(options) || options.length !== 1) return null;
+    const [option] = options;
+    if (
+        option?.color !== 'DEFAULT' ||
+        option?.size !== 'FREE' ||
+        !hasNumericValue(option.stockQuantity) ||
+        Number(option.stockQuantity) <= 0 ||
+        isOptionSoldOut(option)
+    )
+        return null;
+    return option;
+}
+
+export function withMockDefaultOption(product) {
+    if (!product) return product;
+    if (Array.isArray(product.options) && product.options.length > 0) return product;
+
+    if (!hasNumericValue(product.stockQuantity)) {
+        return { ...product, options: Array.isArray(product.options) ? product.options : [] };
+    }
+
+    const stockQuantity = Math.max(0, Number(product.stockQuantity));
+    const soldOut = typeof product.soldOut === 'boolean' ? product.soldOut : stockQuantity === 0;
+    return {
+        ...product,
+        soldOut,
+        options: [
+            {
+                productOptionId: `mock-option-${product.productId}`,
+                color: 'DEFAULT',
+                size: 'FREE',
+                stockQuantity,
+                soldOut,
+            },
+        ],
+    };
+}
+
 export const toggleId = (ids, id) =>
     ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 export const validAnswers = (answers, keys) =>

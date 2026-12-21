@@ -1,28 +1,114 @@
 <script setup>
 import { usePreview } from '../previewStore.js';
 const preview = usePreview();
-import { ref, onMounted, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, isMock } from '../api/index.js';
 import { useShop } from '../store.js';
+import { getDefaultFreeOption, isOptionSoldOut, isProductSoldOut } from '../api/domain.js';
 import HeartIcon from '../components/HeartIcon.vue';
+
 const s = useShop(),
     route = useRoute(),
     r = useRouter(),
     p = ref(null),
     loading = ref(true),
     error = ref(''),
-    busy = ref(false);
+    busy = ref(false),
+    selectedProductOptionId = ref(null);
+let requestVersion = 0;
+
 const liked = computed(() => s.wishlist.some((x) => x.productId === p.value?.productId));
-onMounted(async () => {
-    try {
-        p.value = await api.product(route.params.id);
-    } catch (e) {
-        error.value = e.message;
-    } finally {
-        loading.value = false;
-    }
+const productOptions = computed(() => (Array.isArray(p.value?.options) ? p.value.options : []));
+const selectedOption = computed(
+    () =>
+        productOptions.value.find(
+            (option) => String(option.productOptionId) === String(selectedProductOptionId.value),
+        ) || null,
+);
+const selectedSize = computed(() => selectedOption.value?.size ?? null);
+const selectedStockQuantity = computed(() => {
+    const quantity = selectedOption.value?.stockQuantity;
+    return quantity !== null &&
+        quantity !== undefined &&
+        quantity !== '' &&
+        Number.isFinite(Number(quantity))
+        ? Number(quantity)
+        : null;
 });
+const isSoldOut = computed(
+    () =>
+        isProductSoldOut(p.value) ||
+        (productOptions.value.length > 0 && productOptions.value.every(optionOutOfStock)),
+);
+const canPurchase = computed(
+    () =>
+        Boolean(selectedOption.value) &&
+        !isSoldOut.value &&
+        !isOptionSoldOut(selectedOption.value) &&
+        selectedStockQuantity.value !== null &&
+        selectedStockQuantity.value > 0,
+);
+// Later cart requests can use this shape without retaining duplicate option state.
+const cartRequest = computed(() =>
+    canPurchase.value ? { productOptionId: selectedProductOptionId.value, quantity: 1 } : null,
+);
+
+function optionUnavailable(option) {
+    const quantity = option?.stockQuantity;
+    return (
+        optionOutOfStock(option) ||
+        quantity === null ||
+        quantity === undefined ||
+        quantity === '' ||
+        !Number.isFinite(Number(quantity))
+    );
+}
+
+function optionOutOfStock(option) {
+    const quantity = option?.stockQuantity;
+    return (
+        isOptionSoldOut(option) ||
+        (quantity !== null &&
+            quantity !== undefined &&
+            quantity !== '' &&
+            Number.isFinite(Number(quantity)) &&
+            Number(quantity) <= 0)
+    );
+}
+
+function chooseOption(option) {
+    if (isSoldOut.value || optionUnavailable(option)) return;
+    selectedProductOptionId.value = option.productOptionId;
+}
+
+watch(
+    () => route.params.id,
+    async (productId) => {
+        const version = ++requestVersion;
+        p.value = null;
+        selectedProductOptionId.value = null;
+        loading.value = true;
+        error.value = '';
+        try {
+            const product = await api.product(productId);
+            if (version !== requestVersion) return;
+            p.value = product;
+            const defaultOption = getDefaultFreeOption(
+                Array.isArray(product?.options) ? product.options : [],
+            );
+            if (defaultOption && !isProductSoldOut(product)) {
+                selectedProductOptionId.value = defaultOption.productOptionId;
+            }
+        } catch (e) {
+            if (version === requestVersion) error.value = e.message;
+        } finally {
+            if (version === requestVersion) loading.value = false;
+        }
+    },
+    { immediate: true },
+);
+
 async function heart(fit = false) {
     if (!s.member) return r.push({ path: '/login', query: { next: route.fullPath } });
     busy.value = true;
@@ -35,13 +121,21 @@ async function heart(fit = false) {
         busy.value = false;
     }
 }
+
 function addCart() {
+    if (!canPurchase.value || !cartRequest.value) return;
     if (!s.member) {
         r.push({ path: '/login', query: { next: route.fullPath } });
         return;
     }
     try {
-        preview.add(p.value);
+        // This remains the existing Mock-only preview cart; no real cart API is called.
+        preview.add({
+            ...p.value,
+            productOptionId: cartRequest.value.productOptionId,
+            selectedSize: selectedSize.value,
+            stockQuantity: selectedStockQuantity.value,
+        });
         r.push('/cart');
     } catch (e) {
         error.value = e.message;
@@ -75,7 +169,6 @@ function addCart() {
                             ['기장', 'length'],
                             ['넥라인', 'neckline'],
                             ['소재', 'material'],
-                            ['재고', 'stockQuantity'],
                         ]"
                         :key="k"
                     >
@@ -83,9 +176,86 @@ function addCart() {
                         <dd>{{ p[k] ?? '정보 없음' }}</dd>
                     </div>
                 </dl>
-                <p v-if="!p.stockQuantity" class="notice warning">현재 품절된 상품입니다.</p>
+
+                <section
+                    v-if="productOptions.length"
+                    class="size-selection"
+                    aria-labelledby="product-size-label"
+                >
+                    <h2 id="product-size-label" class="size-selection-title">SIZE</h2>
+                    <div class="size-option-list" role="group" aria-labelledby="product-size-label">
+                        <button
+                            v-for="option in productOptions"
+                            :key="option.productOptionId"
+                            type="button"
+                            class="size-option"
+                            :class="{
+                                'is-selected':
+                                    String(selectedProductOptionId) ===
+                                    String(option.productOptionId),
+                                'is-sold-out': optionOutOfStock(option),
+                                'is-unavailable':
+                                    optionUnavailable(option) && !optionOutOfStock(option),
+                            }"
+                            :disabled="isSoldOut || optionUnavailable(option)"
+                            :aria-pressed="
+                                String(selectedProductOptionId) === String(option.productOptionId)
+                            "
+                            :aria-label="`사이즈 ${option.size}${
+                                optionOutOfStock(option)
+                                    ? ', 품절'
+                                    : optionUnavailable(option)
+                                      ? ', 재고 정보 없음'
+                                      : ''
+                            }`"
+                            @click="chooseOption(option)"
+                        >
+                            <span class="size-option-label">{{ option.size }}</span>
+                            <span v-if="optionOutOfStock(option)" class="size-option-status">
+                                품절
+                            </span>
+                            <span v-else-if="optionUnavailable(option)" class="size-option-status">
+                                재고 확인 중
+                            </span>
+                        </button>
+                    </div>
+                </section>
+
+                <p v-if="isSoldOut" class="notice warning option-notice" role="status">
+                    현재 품절된 상품입니다.
+                </p>
+                <p
+                    v-else-if="productOptions.length === 0"
+                    class="notice warning option-notice"
+                    role="status"
+                >
+                    옵션 정보가 없어 구매할 수 없습니다.
+                </p>
+                <p
+                    v-else-if="productOptions.every(optionUnavailable)"
+                    class="notice warning option-notice"
+                    role="status"
+                >
+                    옵션 재고 정보를 확인할 수 없어 구매할 수 없습니다.
+                </p>
+                <p v-else class="option-stock" aria-live="polite">
+                    <template v-if="!selectedOption">사이즈를 선택해 주세요.</template>
+                    <template v-else-if="selectedStockQuantity === null">
+                        선택한 옵션의 재고 정보를 확인할 수 없습니다.
+                    </template>
+                    <template v-else-if="selectedStockQuantity <= 5">
+                        재고 {{ selectedStockQuantity }}개 남음
+                    </template>
+                    <template v-else>재고 있음</template>
+                </p>
+
                 <div class="button-row">
-                    <button v-if="isMock" class="btn" :disabled="!p.stockQuantity" @click="addCart">
+                    <button
+                        v-if="isMock"
+                        class="btn"
+                        :disabled="busy || !canPurchase"
+                        @click="addCart"
+                    >
                         장바구니 담기</button
                     ><button class="btn" :aria-pressed="liked" :disabled="busy" @click="heart()">
                         <HeartIcon :active="liked" />{{ liked ? '찜 해제' : '찜하기' }}</button

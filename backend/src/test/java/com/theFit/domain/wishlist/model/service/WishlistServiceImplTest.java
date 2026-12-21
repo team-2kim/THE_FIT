@@ -6,6 +6,7 @@ import com.theFit.domain.wishlist.exception.WishlistErrorCode;
 import com.theFit.domain.wishlist.model.dao.WishlistDao;
 import com.theFit.global.exception.BusinessException;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 
 import java.util.List;
@@ -66,6 +67,23 @@ class WishlistServiceImplTest {
 
         verify(productImageService)
                 .resolveImageUrl("products/101.jpg");
+    }
+
+    @Test
+    @DisplayName("찜 응답에는 상품 목록 전용 soldOut 필드를 추가하지 않음")
+    void wishlistDoesNotExposeProductListSoldOutField() throws Exception {
+        ProductResponse product = new ProductResponse();
+        product.setProductId(101L);
+        product.setStockQuantity(12L);
+
+        when(wishlistDao.findByMemberId(1L)).thenReturn(List.of(product));
+        when(productImageService.resolveImageUrl(null)).thenReturn(null);
+
+        ProductResponse result = service.getWishlist(1L).getFirst();
+        String json = new ObjectMapper().writeValueAsString(result);
+
+        assertNull(result.getSoldOut());
+        assertFalse(json.contains("\"soldOut\""));
     }
 
     @Test

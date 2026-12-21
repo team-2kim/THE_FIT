@@ -46,7 +46,10 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].productId").value(1))
                 .andExpect(jsonPath("$.data[0].productName")
-                        .value("테스트 셔츠"));
+                        .value("테스트 셔츠"))
+                .andExpect(jsonPath("$.data[0].stockQuantity").value(10))
+                .andExpect(jsonPath("$.data[0].soldOut").value(false))
+                .andExpect(jsonPath("$.data[0].options").doesNotExist());
     }
 
     @Test
@@ -111,7 +114,8 @@ class ProductControllerTest {
         product.setProductName("테스트 셔츠");
         product.setPrice(39000);
         product.setStatus("ON_SALE");
-        product.setStockQuantity(10);
+        product.setStockQuantity(10L);
+        product.setSoldOut(false);
 
         product.setImageUrl(
                 "https://example.com/product.jpg"
@@ -138,6 +142,14 @@ class ProductControllerTest {
                                         "detail.jpg",
                                         1
                                 )
+                        ),
+                        List.of(
+                                new ProductOptionResponse(
+                                        1L, "DEFAULT", "S", 0, true
+                                ),
+                                new ProductOptionResponse(
+                                        2L, "DEFAULT", "M", 10, false
+                                )
                         )
                 );
 
@@ -147,6 +159,12 @@ class ProductControllerTest {
         mockMvc.perform(get(URL + "/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.productId").value(1))
+                .andExpect(jsonPath("$.data.stockQuantity").value(10))
+                .andExpect(jsonPath("$.data.soldOut").value(false))
+                .andExpect(jsonPath("$.data.options.length()").value(2))
+                .andExpect(jsonPath("$.data.options[0].productOptionId").value(1))
+                .andExpect(jsonPath("$.data.options[0].soldOut").value(true))
+                .andExpect(jsonPath("$.data.options[1].size").value("M"))
                 .andExpect(jsonPath("$.data.images.length()").value(2))
                 .andExpect(jsonPath("$.data.images[0].displayOrder")
                         .value(0));
@@ -165,5 +183,32 @@ class ProductControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code")
                         .value("NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("Swagger 문서에 상품 재고 및 옵션 필드 설명 포함")
+    void productOptionFieldsAreDocumented() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/products'].get.summary")
+                        .value("상품 목록 조회"))
+                .andExpect(jsonPath("$.paths['/api/products/{productId}'].get.summary")
+                        .value("상품 상세 조회"))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.stockQuantity.description")
+                        .value("활성 상품 옵션 재고의 합계"))
+                .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.soldOut.description")
+                        .value("활성 옵션 재고 합계가 0이면 true"))
+                .andExpect(jsonPath("$.components.schemas.ProductDetailResponse.properties.options.description")
+                        .value("활성 옵션 목록. 활성 옵션이 없으면 빈 배열"))
+                .andExpect(jsonPath("$.components.schemas.ProductOptionResponse.properties.productOptionId.description")
+                        .value("상품 옵션 ID"))
+                .andExpect(jsonPath("$.components.schemas.ProductOptionResponse.properties.color.description")
+                        .value("상품 색상. DEFAULT는 별도 색상 선택 없음"))
+                .andExpect(jsonPath("$.components.schemas.ProductOptionResponse.properties.size.type")
+                        .value("string"))
+                .andExpect(jsonPath("$.components.schemas.ProductOptionResponse.properties.stockQuantity.description")
+                        .value("옵션별 판매 가능 재고"))
+                .andExpect(jsonPath("$.components.schemas.ProductOptionResponse.properties.soldOut.description")
+                        .value("옵션 재고가 0이면 true"));
     }
 }

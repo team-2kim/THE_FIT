@@ -1,7 +1,7 @@
 import products from '../mocks/products.js';
 import categories from '../mocks/categories.js';
 import styles from '../mocks/styles.js';
-import { filterProducts, validAnswers } from './domain.js';
+import { filterProducts, validAnswers, withMockDefaultOption } from './domain.js';
 import questions from '../mocks/questions.js';
 const key = 'the-fit-mvp1-v1';
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -128,7 +128,7 @@ export const mock = {
     },
     async product(id) {
         const p = db.products.find((p) => p.productId === Number(id) && p.status === 'ON_SALE');
-        return clone(p || null);
+        return clone(withMockDefaultOption(p || null));
     },
     async wishlist() {
         const m = auth();

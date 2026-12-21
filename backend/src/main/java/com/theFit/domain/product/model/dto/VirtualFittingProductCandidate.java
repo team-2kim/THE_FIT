@@ -12,7 +12,7 @@ public class VirtualFittingProductCandidate {
     private String productName;
     private Integer price;
     private String status;
-    private Integer stockQuantity;
+    private Long stockQuantity;
     private String categoryCode;
     private String imageKey;
 }

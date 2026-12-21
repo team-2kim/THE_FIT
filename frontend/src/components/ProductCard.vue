@@ -3,6 +3,7 @@ import { ref, computed } from 'vue';
 import { useShop } from '../store.js';
 import { useRouter, useRoute } from 'vue-router';
 import HeartIcon from './HeartIcon.vue';
+import { isProductSoldOut } from '../api/domain.js';
 
 const props = defineProps({ product: Object });
 const s = useShop(),
@@ -11,6 +12,7 @@ const s = useShop(),
     busy = ref(false),
     error = ref('');
 const liked = computed(() => s.wishlist.some((p) => p.productId === props.product.productId));
+const soldOut = computed(() => isProductSoldOut(props.product));
 async function toggle() {
     if (!s.member) return r.push({ path: '/login', query: { next: route.fullPath } });
     busy.value = true;
@@ -39,11 +41,9 @@ async function toggle() {
                 @click="toggle"
             >
                 <HeartIcon :active="liked" /></button
-            ><span
-                v-if="product.status === 'OFF_SALE' || !product.stockQuantity"
-                class="image-badge"
-                >{{ product.status === 'OFF_SALE' ? '판매 중단' : '품절' }}</span
-            >
+            ><span v-if="product.status === 'OFF_SALE' || soldOut" class="image-badge">{{
+                product.status === 'OFF_SALE' ? '판매 중단' : '품절'
+            }}</span>
         </div>
         <div class="product-meta">
             <span class="product-style">{{

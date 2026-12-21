@@ -212,7 +212,7 @@ class VirtualFittingServiceImplTest {
                 () -> service.create(7L, new CreateVirtualFittingRequest(List.of(101L))));
 
         var soldOut = candidate(101L, "T_SHIRT");
-        soldOut.setStockQuantity(0);
+        soldOut.setStockQuantity(0L);
         when(productDao.findVirtualFittingCandidates(List.of(101L))).thenReturn(List.of(soldOut));
         assertCode(VirtualFittingErrorCode.PRODUCT_OUT_OF_STOCK,
                 () -> service.create(7L, new CreateVirtualFittingRequest(List.of(101L))));
@@ -354,7 +354,7 @@ class VirtualFittingServiceImplTest {
         product.setProductName("상품 " + id);
         product.setPrice(59000);
         product.setStatus("ON_SALE");
-        product.setStockQuantity(10);
+        product.setStockQuantity(10L);
         product.setCategoryCode(category);
         product.setImageKey("products/" + id + ".jpg");
         return product;
