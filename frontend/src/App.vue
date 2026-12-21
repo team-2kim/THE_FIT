@@ -56,7 +56,13 @@ async function logout() {
                 /><button class="icon-btn" aria-label="검색">⌕</button>
             </form>
             <div class="header-account">
-                <RouterLink v-if="isMock" to="/cart">장바구니</RouterLink
+                <RouterLink class="header-cart-link" to="/cart"
+                    >장바구니<span
+                        v-if="!isMock && s.member && s.cart.totalQuantity > 0"
+                        class="cart-count"
+                        aria-label="장바구니 상품 수량"
+                        >{{ s.cart.totalQuantity }}</span
+                    ></RouterLink
                 ><RouterLink to="/wishlist">
                     <HeartIcon :size="17" /> 찜
                     <span v-if="s.member">{{ s.wishlist.length }}</span> </RouterLink
