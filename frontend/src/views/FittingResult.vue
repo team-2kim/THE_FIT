@@ -6,6 +6,7 @@ import { isSampleModelUrl } from '../api/photo-domain.js';
 import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
+import OutfitCartModal from '../components/OutfitCartModal.vue';
 import { pollStylingReport, StylingReportPollingTimeoutError } from '../styling-report-poller.js';
 
 const route = useRoute();
@@ -20,6 +21,7 @@ const reportRequesting = ref(false);
 const reportMessage = ref('');
 const saveRequesting = ref(false);
 const saveMessage = ref('');
+const outfitCartOpen = ref(false);
 const originalUrl = ref('');
 const imageKey = ref(0);
 const imageRetry = ref(0);
@@ -103,6 +105,8 @@ async function loadReport(signal) {
 
 async function load() {
     if (isMock) return;
+    outfitCartOpen.value = false;
+    response.value = null;
     controller?.abort();
     controller = new AbortController();
     const activeController = controller;
@@ -189,6 +193,11 @@ async function requestReport() {
 function cart() {
     message.value = '장바구니 기능은 이번 가상 피팅 연동 범위에 포함되지 않습니다.';
 }
+function viewCart() {
+    outfitCartOpen.value = false;
+    if (shop.member) void shop.loadCart().catch(() => {});
+    void router.push('/cart');
+}
 async function toggleSaved() {
     if (saveRequesting.value || !response.value) return;
     const memberId = shop.member?.memberId;
@@ -218,6 +227,7 @@ watch(
         if (previousId === undefined || memberId === previousId) return;
         controller?.abort();
         response.value = null;
+        outfitCartOpen.value = false;
         reportResponse.value = null;
         saveMessage.value = '';
         if (memberId != null) load();
@@ -358,6 +368,9 @@ onUnmounted(() => {
                     </div>
                 </div>
                 <div class="stack">
+                    <button class="btn btn-primary" type="button" @click="outfitCartOpen = true">
+                        착장 장바구니 담기
+                    </button>
                     <button class="btn btn-primary" :disabled="saveRequesting" @click="toggleSaved">
                         {{
                             saveRequesting
@@ -511,5 +524,12 @@ onUnmounted(() => {
                 </section>
             </aside>
         </div>
+        <OutfitCartModal
+            :open="outfitCartOpen"
+            :products="response?.products || []"
+            :outfit-key="response?.fittingId || ''"
+            @close="outfitCartOpen = false"
+            @view-cart="viewCart"
+        />
     </template>
 </template>

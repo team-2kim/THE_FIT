@@ -13,6 +13,13 @@ export function addCartItem(productOptionId, quantity = 1) {
     });
 }
 
+export function addCartItemsBatch(items) {
+    return request('/cart/items/batch', {
+        method: 'POST',
+        body: { items },
+    });
+}
+
 export function updateCartItem(cartItemId, quantity) {
     return request(itemPath(cartItemId), {
         method: 'PATCH',

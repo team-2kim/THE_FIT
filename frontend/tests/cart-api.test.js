@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
     addCartItem,
+    addCartItemsBatch,
     clearCart,
     deleteCartItem,
     getCartItems,
@@ -56,6 +57,32 @@ test('successful delete response without data is accepted', async () => {
 
     assert.equal(await deleteCartItem(2), null);
     assert.equal(await clearCart(), null);
+});
+
+test('outfit batch cart add posts all product options in one authenticated request', async () => {
+    storage.clear();
+    setAccessToken('batch-cart-token');
+    const requests = [];
+    globalThis.fetch = async (url, options) => {
+        requests.push({ url, options });
+        return new Response(
+            JSON.stringify({ success: true, data: { itemCount: 2, requestedQuantity: 2 } }),
+            { status: 201 },
+        );
+    };
+    const items = [
+        { productOptionId: 256, quantity: 1 },
+        { productOptionId: 264, quantity: 1 },
+    ];
+
+    const result = await addCartItemsBatch(items);
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, '/api/cart/items/batch');
+    assert.equal(requests[0].options.method, 'POST');
+    assert.equal(requests[0].options.headers.Authorization, 'Bearer batch-cart-token');
+    assert.deepEqual(JSON.parse(requests[0].options.body), { items });
+    assert.deepEqual(result, { itemCount: 2, requestedQuantity: 2 });
 });
 
 test('cart API preserves backend error codes for stock and authentication handling', async () => {

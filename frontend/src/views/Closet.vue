@@ -5,6 +5,7 @@ import { api, isMock } from '../api/index.js';
 import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
+import OutfitCartModal from '../components/OutfitCartModal.vue';
 const p = usePreview();
 const shop = useShop();
 const router = useRouter();
@@ -25,6 +26,7 @@ const imageErrors = ref(new Set());
 const imageRetries = ref({});
 const imageVersions = ref({});
 const deleteTarget = ref(null);
+const outfitCartTarget = ref(null);
 const deleting = ref(false);
 let controller;
 
@@ -117,6 +119,7 @@ async function deleteFitting() {
     try {
         await api.deleteVirtualFitting(fittingId);
         deleteTarget.value = null;
+        outfitCartTarget.value = null;
         const targetPage =
             archiveItems.value.length === 1 && page.value > 1 ? page.value - 1 : page.value;
         await loadSavedPage(targetPage);
@@ -154,6 +157,12 @@ function retryImage(fittingId) {
 
 function formatDate(value) {
     return value ? new Date(value).toLocaleString('ko-KR') : '정보 없음';
+}
+
+function viewCart() {
+    outfitCartTarget.value = null;
+    if (shop.member) void shop.loadCart().catch(() => {});
+    void router.push('/cart');
 }
 
 onMounted(() => {
@@ -320,6 +329,14 @@ onUnmounted(() => controller?.abort());
                             </div>
                         </div>
                         <div class="button-row">
+                            <button
+                                class="btn btn-small btn-primary"
+                                type="button"
+                                :disabled="busyIds.has(item.fittingId)"
+                                @click="outfitCartTarget = item"
+                            >
+                                착장 장바구니 담기
+                            </button>
                             <RouterLink
                                 class="btn btn-small"
                                 :to="`/fitting/results/${item.fittingId}`"
@@ -377,5 +394,12 @@ onUnmounted(() => controller?.abort());
                 </div>
             </section>
         </div>
+        <OutfitCartModal
+            :open="Boolean(outfitCartTarget)"
+            :products="outfitCartTarget?.products || []"
+            :outfit-key="outfitCartTarget?.fittingId || ''"
+            @close="outfitCartTarget = null"
+            @view-cart="viewCart"
+        />
     </template>
 </template>

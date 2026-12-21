@@ -96,3 +96,42 @@ test('cart lookup without a member does not issue an authenticated request', asy
     assert.equal(calls, 0);
     assert.equal(shop.cartLoaded, false);
 });
+
+test('batch add posts once, refreshes the server cart, and updates the badge total', async () => {
+    storage.clear();
+    const shop = createShop();
+    shop.member = { memberId: 7 };
+    setAccessToken('member-token');
+    const requests = [];
+    globalThis.fetch = async (url, options) => {
+        requests.push({ url, options });
+        if (url.endsWith('/batch')) {
+            return new Response(JSON.stringify({ success: true, data: { itemCount: 2 } }), {
+                status: 201,
+            });
+        }
+        return new Response(
+            JSON.stringify({
+                success: true,
+                data: {
+                    items: [],
+                    itemCount: 2,
+                    totalQuantity: 4,
+                    totalPrice: 120000,
+                },
+            }),
+            { status: 200 },
+        );
+    };
+
+    const result = await shop.addCartItemsBatch([
+        { productOptionId: 256, quantity: 1 },
+        { productOptionId: 264, quantity: 1 },
+    ]);
+
+    assert.equal(requests.filter(({ options }) => options.method === 'POST').length, 1);
+    assert.equal(requests.length, 2);
+    assert.equal(result.cartSynced, true);
+    assert.equal(shop.cart.totalQuantity, 4);
+    assert.equal(shop.cart.totalPrice, 120000);
+});

@@ -9,8 +9,11 @@ import lombok.Setter;
 @NoArgsConstructor
 public class CartProductOption {
 
+    private Long productId;
     private Long productOptionId;
     private Integer stockQuantity;
     private Boolean active;
     private String productStatus;
+    private String productName;
+    private String size;
 }
