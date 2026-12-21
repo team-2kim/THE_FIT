@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { api, isMock } from '../api/index.js';
 import { useShop } from '../store.js';
 import { getDefaultFreeOption, isOptionSoldOut, isProductSoldOut } from '../api/domain.js';
+import { createCartItemRequest } from '../api/cart-domain.js';
 import HeartIcon from '../components/HeartIcon.vue';
 
 const s = useShop(),
@@ -15,7 +16,10 @@ const s = useShop(),
     loading = ref(true),
     error = ref(''),
     busy = ref(false),
+    addingToCart = ref(false),
     selectedProductOptionId = ref(null);
+const cartNotice = ref('');
+const cartNoticeType = ref('success');
 let requestVersion = 0;
 
 const liked = computed(() => s.wishlist.some((x) => x.productId === p.value?.productId));
@@ -51,7 +55,7 @@ const canPurchase = computed(
 );
 // Later cart requests can use this shape without retaining duplicate option state.
 const cartRequest = computed(() =>
-    canPurchase.value ? { productOptionId: selectedProductOptionId.value, quantity: 1 } : null,
+    createCartItemRequest(selectedProductOptionId.value, canPurchase.value),
 );
 
 function optionUnavailable(option) {
@@ -122,23 +126,59 @@ async function heart(fit = false) {
     }
 }
 
-function addCart() {
-    if (!canPurchase.value || !cartRequest.value) return;
+async function addCart() {
+    if (!canPurchase.value || !cartRequest.value || addingToCart.value) return;
     if (!s.member) {
         r.push({ path: '/login', query: { next: route.fullPath } });
         return;
     }
+
+    addingToCart.value = true;
+    cartNotice.value = '';
     try {
-        // This remains the existing Mock-only preview cart; no real cart API is called.
-        preview.add({
-            ...p.value,
-            productOptionId: cartRequest.value.productOptionId,
-            selectedSize: selectedSize.value,
-            stockQuantity: selectedStockQuantity.value,
-        });
-        r.push('/cart');
+        if (isMock) {
+            preview.add({
+                ...p.value,
+                productOptionId: cartRequest.value.productOptionId,
+                selectedSize: selectedSize.value,
+                stockQuantity: selectedStockQuantity.value,
+            });
+            await r.push('/cart');
+            return;
+        }
+
+        const { cartSynced } = await s.addCartItem(cartRequest.value.productOptionId, 1);
+        cartNoticeType.value = cartSynced ? 'success' : 'warning';
+        cartNotice.value = cartSynced
+            ? '장바구니에 상품을 담았습니다.'
+            : '상품을 담았습니다. 장바구니 최신 정보를 불러오지 못했습니다.';
     } catch (e) {
-        error.value = e.message;
+        if (e.status === 401) {
+            await r.push({ path: '/login', query: { next: route.fullPath } });
+            return;
+        }
+
+        const messages = {
+            PRODUCT_OPTION_NOT_FOUND:
+                '상품 옵션을 찾을 수 없습니다. 상품 정보를 새로고침해 주세요.',
+            PRODUCT_NOT_ON_SALE: '판매가 중단된 상품입니다.',
+            PRODUCT_OPTION_INACTIVE: '현재 판매하지 않는 옵션입니다.',
+            PRODUCT_OUT_OF_STOCK: '선택한 옵션이 품절되었습니다.',
+            INSUFFICIENT_STOCK: '요청한 수량보다 현재 옵션 재고가 적습니다.',
+        };
+        cartNoticeType.value = 'error';
+        cartNotice.value = messages[e.code] || e.message || '장바구니에 담지 못했습니다.';
+
+        if (e.status === 409) {
+            try {
+                const latest = await api.product(p.value.productId);
+                if (latest) p.value = latest;
+            } catch {
+                // The request error above remains the actionable message.
+            }
+        }
+    } finally {
+        addingToCart.value = false;
     }
 }
 </script>
@@ -251,19 +291,35 @@ function addCart() {
 
                 <div class="button-row">
                     <button
-                        v-if="isMock"
                         class="btn"
-                        :disabled="busy || !canPurchase"
+                        :disabled="busy || addingToCart || !canPurchase"
                         @click="addCart"
                     >
-                        장바구니 담기</button
-                    ><button class="btn" :aria-pressed="liked" :disabled="busy" @click="heart()">
+                        {{ addingToCart ? '담는 중...' : '장바구니 담기' }}</button><button
+                        class="btn"
+                        :aria-pressed="liked"
+                        :disabled="busy"
+                        @click="heart()"
+                    >
                         <HeartIcon :active="liked" />{{ liked ? '찜 해제' : '찜하기' }}</button
                     ><button class="btn btn-primary" :disabled="busy" @click="heart(true)">
                         피팅룸에서 보기
                     </button>
                 </div>
                 <p class="error-text" v-if="error">{{ error }}</p>
+                <div
+                    v-if="cartNotice"
+                    class="cart-add-feedback"
+                    :class="`notice ${cartNoticeType}`"
+                >
+                    <p role="status" aria-live="polite">{{ cartNotice }}</p>
+                    <div v-if="cartNoticeType !== 'error' && !isMock" class="button-row">
+                        <button class="text-button" type="button" @click="cartNotice = ''">
+                            계속 쇼핑하기
+                        </button>
+                        <RouterLink class="btn btn-small" to="/cart">장바구니 보기</RouterLink>
+                    </div>
+                </div>
             </section>
         </div></template
     >

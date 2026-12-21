@@ -3,8 +3,9 @@ import { request } from './client.js';
 import * as virtualFitting from './virtual-fitting.js';
 import * as stylingReport from './styling-report.js';
 import * as fittingArchive from './fitting-archive.js';
+import * as cart from './cart.js';
 
-export const isMock = import.meta.env.VITE_USE_MOCK === 'true';
+export const isMock = import.meta.env?.VITE_USE_MOCK === 'true';
 
 const json = (method, body) => ({
     method,
@@ -15,6 +16,7 @@ const real = {
     ...virtualFitting,
     ...stylingReport,
     ...fittingArchive,
+    ...cart,
     // 인증
     signup: (data) =>
         request('/auth/signup', {
