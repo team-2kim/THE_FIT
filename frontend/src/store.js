@@ -265,6 +265,18 @@ export const useShop = defineStore('shop', {
             }
         },
 
+        async addCartItemsBatch(items) {
+            if (!this.member) throw new Error('로그인이 필요합니다.');
+            try {
+                const response = await api.addCartItemsBatch(items);
+                const cartSynced = await this.refreshCartAfterMutation();
+                return { response, cartSynced };
+            } catch (error) {
+                if (error.status === 401) this.clear();
+                throw error;
+            }
+        },
+
         async updateCartItem(cartItemId, quantity) {
             if (!this.member) throw new Error('로그인이 필요합니다.');
             try {
