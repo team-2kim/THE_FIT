@@ -41,7 +41,7 @@ export const router = createRouter({
             meta: { auth: true },
         },
         { path: '/fitting/closet', component: view('Closet'), meta: { auth: true } },
-        { path: '/cart', component: view('Commerce'), meta: authenticatedPreview },
+        { path: '/cart', component: view('Commerce'), meta: { auth: true } },
         { path: '/checkout', component: view('Commerce'), meta: authenticatedPreview },
         { path: '/payment-processing', component: view('Commerce'), meta: authenticatedPreview },
         { path: '/payment-success', component: view('Commerce'), meta: authenticatedPreview },

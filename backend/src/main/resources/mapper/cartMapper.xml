@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.cart.model.dao.CartDao">
+
+    <sql id="cartItemColumns">
+        ci.cart_item_id,
+        ci.member_id,
+        ci.product_option_id,
+        ci.quantity,
+        p.product_id,
+        p.product_name,
+        p.price,
+        p.status AS product_status,
+        po.color,
+        po.size,
+        po.stock_quantity,
+        po.is_active AS option_active,
+        pi.image_url AS image_key
+    </sql>
+
+    <sql id="cartItemJoins">
+        FROM cart_items ci
+        JOIN product_options po
+          ON po.product_option_id = ci.product_option_id
+        JOIN products p
+          ON p.product_id = po.product_id
+        LEFT JOIN product_images pi
+          ON pi.product_id = p.product_id
+         AND pi.display_order = 0
+    </sql>
+
+    <!-- 상품 상태 및 옵션 재고를 잠가 장바구니 추가/변경 검증을 직렬화합니다. -->
+    <select id="findProductOptionForUpdate"
+            resultType="com.theFit.domain.cart.model.dto.CartProductOption">
+        SELECT
+            po.product_option_id,
+            po.stock_quantity,
+            po.is_active AS active,
+            p.status AS product_status
+        FROM product_options po
+        JOIN products p
+          ON p.product_id = po.product_id
+        WHERE po.product_option_id = #{productOptionId}
+        FOR UPDATE
+    </select>
+
+    <!-- 같은 회원과 옵션의 장바구니 행을 잠급니다. 옵션 행 잠금 이후 호출합니다. -->
+    <select id="findByMemberAndProductOptionForUpdate"
+            resultType="com.theFit.domain.cart.model.dto.CartItem">
+        SELECT cart_item_id, member_id, product_option_id, quantity
+        FROM cart_items
+        WHERE member_id = #{memberId}
+          AND product_option_id = #{productOptionId}
+        FOR UPDATE
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="cartItemId" keyColumn="cart_item_id">
+        INSERT INTO cart_items (member_id, product_option_id, quantity)
+        VALUES (#{memberId}, #{productOptionId}, #{quantity})
+    </insert>
+
+    <update id="updateQuantity">
+        UPDATE cart_items
+        SET quantity = #{quantity}
+        WHERE member_id = #{memberId}
+          AND cart_item_id = #{cartItemId}
+    </update>
+
+    <!-- 목록과 변경 응답에서 상품/옵션/대표 이미지를 한 번의 SQL로 조회합니다. -->
+    <select id="findByMemberId"
+            resultType="com.theFit.domain.cart.model.dto.CartItem">
+        SELECT <include refid="cartItemColumns"/>
+        <include refid="cartItemJoins"/>
+        WHERE ci.member_id = #{memberId}
+        ORDER BY ci.created_at DESC, ci.cart_item_id DESC
+    </select>
+
+    <select id="findProductOptionIdByMemberAndCartItemId" resultType="long">
+        SELECT product_option_id
+        FROM cart_items
+        WHERE member_id = #{memberId}
+          AND cart_item_id = #{cartItemId}
+    </select>
+
+    <select id="findForUpdateByMemberAndCartItemId"
+            resultType="com.theFit.domain.cart.model.dto.CartItem">
+        SELECT cart_item_id, member_id, product_option_id, quantity
+        FROM cart_items
+        WHERE member_id = #{memberId}
+          AND cart_item_id = #{cartItemId}
+        FOR UPDATE
+    </select>
+
+    <select id="findByMemberAndCartItemId"
+            resultType="com.theFit.domain.cart.model.dto.CartItem">
+        SELECT <include refid="cartItemColumns"/>
+        <include refid="cartItemJoins"/>
+        WHERE ci.member_id = #{memberId}
+          AND ci.cart_item_id = #{cartItemId}
+    </select>
+
+    <delete id="deleteByMemberAndCartItemId">
+        DELETE FROM cart_items
+        WHERE member_id = #{memberId}
+          AND cart_item_id = #{cartItemId}
+    </delete>
+
+    <delete id="deleteAllByMemberId">
+        DELETE FROM cart_items
+        WHERE member_id = #{memberId}
+    </delete>
+
+</mapper>
