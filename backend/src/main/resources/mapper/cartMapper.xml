@@ -32,18 +32,26 @@
          AND pi.display_order = 0
     </sql>
 
-    <!-- 상품 상태 및 옵션 재고를 잠가 장바구니 추가/변경 검증을 직렬화합니다. -->
+    <!-- 모든 장바구니 등록 경로는 상품 옵션을 ID 오름차순으로 먼저 잠급니다. -->
     <select id="findProductOptionForUpdate"
             resultType="com.theFit.domain.cart.model.dto.CartProductOption">
         SELECT
             po.product_option_id,
+            po.product_id,
             po.stock_quantity,
             po.is_active AS active,
-            p.status AS product_status
+            po.size
         FROM product_options po
-        JOIN products p
-          ON p.product_id = po.product_id
         WHERE po.product_option_id = #{productOptionId}
+        FOR UPDATE
+    </select>
+
+    <!-- 옵션 잠금 이후 상품 행을 product_id 오름차순으로 잠가 상태 변경을 직렬화합니다. -->
+    <select id="findProductForUpdate"
+            resultType="com.theFit.domain.cart.model.dto.CartProductOption">
+        SELECT product_id, product_name, status AS product_status
+        FROM products
+        WHERE product_id = #{productId}
         FOR UPDATE
     </select>
 

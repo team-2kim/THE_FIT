@@ -3,6 +3,8 @@ package com.theFit.domain.cart.controller;
 import com.theFit.domain.member.model.dao.MemberDao;
 import com.theFit.domain.member.model.dto.Member;
 import com.theFit.domain.cart.model.dto.CartItemCreateRequest;
+import com.theFit.domain.cart.model.dto.CartBatchCreateRequest;
+import com.theFit.domain.cart.model.dto.CartBatchCreateResponse;
 import com.theFit.domain.cart.model.dto.CartItemResponse;
 import com.theFit.domain.cart.model.dto.CartItemUpdateRequest;
 import com.theFit.domain.cart.model.dto.CartResponse;
@@ -139,6 +141,67 @@ class CartControllerTest {
     }
 
     @Test
+    @DisplayName("착장 일괄 추가는 인증 회원 ID와 모든 옵션을 Service에 전달")
+    void batchAddUsesAuthenticatedMemberAndReturnsCounts() throws Exception {
+        when(cartService.addItemsBatch(eq(42L), any(CartBatchCreateRequest.class)))
+                .thenReturn(new CartBatchCreateResponse(2, 2L));
+
+        mockMvc.perform(post(URL + "/batch")
+                        .with(asMember(42L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"productOptionId\":256,\"quantity\":1},{\"productOptionId\":264,\"quantity\":1}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.itemCount").value(2))
+                .andExpect(jsonPath("$.data.requestedQuantity").value(2));
+
+        verify(cartService).addItemsBatch(42L, new CartBatchCreateRequest(List.of(
+                new CartItemCreateRequest(256L, 1),
+                new CartItemCreateRequest(264L, 1)
+        )));
+    }
+
+    @Test
+    @DisplayName("빈 배열, null 항목, 잘못된 중첩 값 및 20개 초과는 Controller에서 400 처리")
+    void batchAddValidatesNestedItemsAndMaximum() throws Exception {
+        mockMvc.perform(post(URL + "/batch")
+                        .with(asMember(42L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[]}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post(URL + "/batch")
+                        .with(asMember(42L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[null]}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post(URL + "/batch")
+                        .with(asMember(42L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"productOptionId\":0,\"quantity\":0}]}"))
+                .andExpect(status().isBadRequest());
+
+        String tooMany = java.util.stream.IntStream.range(0, 21)
+                .mapToObj(index -> "{\"productOptionId\":" + (index + 1) + ",\"quantity\":1}")
+                .collect(java.util.stream.Collectors.joining(",", "{\"items\":[", "]}"));
+        mockMvc.perform(post(URL + "/batch")
+                        .with(asMember(42L))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(tooMany))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(cartService);
+    }
+
+    @Test
+    @DisplayName("비인증 사용자의 일괄 등록 차단")
+    void batchAddRequiresJwt() throws Exception {
+        mockMvc.perform(post(URL + "/batch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"productOptionId\":256,\"quantity\":1}]}"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(cartService);
+    }
+
+    @Test
     @DisplayName("수량 변경은 요청 수량을 최종 수량으로 전달")
     void updateItemQuantity() throws Exception {
         when(cartService.updateQuantity(eq(42L), eq(9L), any(CartItemUpdateRequest.class)))
@@ -188,6 +251,9 @@ class CartControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/cart/items'].get.summary").value("장바구니 조회"))
                 .andExpect(jsonPath("$.paths['/api/cart/items'].post.summary").value("장바구니 상품 추가"))
+                .andExpect(jsonPath("$.paths['/api/cart/items/batch'].post.summary").value("착장 상품 일괄 장바구니 등록"))
+                .andExpect(jsonPath("$.paths['/api/cart/items/batch'].post.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/cart/items/batch'].post.requestBody.content['application/json'].examples['착장 3개 옵션 등록']").exists())
                 .andExpect(jsonPath("$.paths['/api/cart/items/{cartItemId}'].patch.summary").value("장바구니 수량 변경"))
                 .andExpect(jsonPath("$.paths['/api/cart/items/{cartItemId}'].delete.summary").value("장바구니 항목 삭제"))
                 .andExpect(jsonPath("$.paths['/api/cart/items'].delete.summary").value("장바구니 비우기"))

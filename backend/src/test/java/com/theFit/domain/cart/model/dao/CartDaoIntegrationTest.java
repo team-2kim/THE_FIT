@@ -2,6 +2,7 @@ package com.theFit.domain.cart.model.dao;
 
 import com.theFit.domain.cart.exception.CartErrorCode;
 import com.theFit.domain.cart.model.dto.CartItemCreateRequest;
+import com.theFit.domain.cart.model.dto.CartBatchCreateRequest;
 import com.theFit.domain.cart.model.dto.CartItemUpdateRequest;
 import com.theFit.domain.cart.model.dto.CartUnavailableReason;
 import com.theFit.domain.cart.model.service.CartService;
@@ -133,6 +134,53 @@ class CartDaoIntegrationTest {
     }
 
     @Test
+    @DisplayName("일괄 추가는 기존 옵션 수량을 합산하고 다른 사이즈는 별도 생성하며 재고는 유지")
+    void batchAddMergesExistingAndInsertsOtherOptionsWithoutStockDeduction() {
+        Long memberId = createMember();
+        Long productId = createProduct("일괄 장바구니 상품", 39000, "ON_SALE");
+        Long mOptionId = createOption(productId, "M", 5, true);
+        Long lOptionId = createOption(productId, "L", 7, true);
+        cartService.addItem(memberId, new CartItemCreateRequest(mOptionId, 1));
+
+        var result = cartService.addItemsBatch(memberId, new CartBatchCreateRequest(List.of(
+                new CartItemCreateRequest(lOptionId, 1),
+                new CartItemCreateRequest(mOptionId, 1)
+        )));
+
+        assertEquals(2, result.itemCount());
+        assertEquals(2L, result.requestedQuantity());
+        var cart = cartService.getItems(memberId);
+        assertEquals(2, cart.itemCount());
+        assertEquals(2, quantity(memberId, mOptionId));
+        assertEquals(1, quantity(memberId, lOptionId));
+        assertEquals(5, currentStock(mOptionId));
+        assertEquals(7, currentStock(lOptionId));
+    }
+
+    @Test
+    @DisplayName("뒤쪽 옵션 재고 부족 시 기존 장바구니와 신규 옵션 모두 변경하지 않음")
+    void batchValidatesAllRowsBeforeWritingAny() {
+        Long memberId = createMember();
+        Long productId = createProduct("일괄 재고 검증 상품", 39000, "ON_SALE");
+        Long existingOptionId = createOption(productId, "M", 3, true);
+        Long laterOptionId = createOption(productId, "L", 1, true);
+        cartService.addItem(memberId, new CartItemCreateRequest(existingOptionId, 1));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                cartService.addItemsBatch(memberId, new CartBatchCreateRequest(List.of(
+                        new CartItemCreateRequest(existingOptionId, 1),
+                        new CartItemCreateRequest(laterOptionId, 2)
+                ))));
+
+        assertEquals(CartErrorCode.INSUFFICIENT_STOCK.getCode(), exception.getErrorCode().getCode());
+        assertEquals(1, cartService.getItems(memberId).itemCount());
+        assertEquals(1, quantity(memberId, existingOptionId));
+        assertEquals(0, quantity(memberId, laterOptionId));
+        assertEquals(3, currentStock(existingOptionId));
+        assertEquals(1, currentStock(laterOptionId));
+    }
+
+    @Test
     @DisplayName("수량 변경은 최종 수량 기준이며 회원 소유권과 삭제 범위를 제한")
     void updatesAndDeletesOnlyCurrentMembersCartItems() {
         Long memberId = createMember();
@@ -217,6 +265,19 @@ class CartDaoIntegrationTest {
                 "SELECT stock_quantity FROM product_options WHERE product_option_id = ?",
                 Integer.class, productOptionId
         );
+    }
+
+    private int quantity(Long memberId, Long productOptionId) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cart_items WHERE member_id = ? AND product_option_id = ?",
+                Integer.class, memberId, productOptionId
+        );
+        if (count == null || count == 0) return 0;
+        Integer quantity = jdbcTemplate.queryForObject(
+                "SELECT quantity FROM cart_items WHERE member_id = ? AND product_option_id = ?",
+                Integer.class, memberId, productOptionId
+        );
+        return quantity == null ? 0 : quantity;
     }
 
     private Long createMember() {

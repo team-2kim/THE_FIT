@@ -4,6 +4,8 @@ import com.theFit.domain.cart.model.dto.CartItemCreateRequest;
 import com.theFit.domain.cart.model.dto.CartItemResponse;
 import com.theFit.domain.cart.model.dto.CartItemUpdateRequest;
 import com.theFit.domain.cart.model.dto.CartResponse;
+import com.theFit.domain.cart.model.dto.CartBatchCreateRequest;
+import com.theFit.domain.cart.model.dto.CartBatchCreateResponse;
 import com.theFit.domain.cart.model.service.CartService;
 import com.theFit.global.response.ApiResponse;
 
@@ -105,6 +107,41 @@ public class CartController {
         CartItemResponse response = cartService.addItem(memberId, request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(response));
+    }
+
+    @PostMapping("/batch")
+    @Operation(
+            summary = "착장 상품 일괄 장바구니 등록",
+            description = "최대 20개의 서로 다른 상품 옵션을 원자적으로 등록합니다. 같은 회원의 기존 옵션 수량과 합산하며 일부 실패 시 전체 요청을 롤백합니다. 실제 재고는 차감하지 않습니다.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    required = true,
+                    description = "items는 비어 있을 수 없고 최대 20개입니다. 동일 productOptionId는 한 요청에 한 번만 포함할 수 있습니다. 회원 ID는 JWT principal에서 가져옵니다.",
+                    content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                            name = "착장 3개 옵션 등록",
+                            value = "{\"items\":[{\"productOptionId\":256,\"quantity\":1},{\"productOptionId\":264,\"quantity\":1},{\"productOptionId\":521,\"quantity\":1}]}"
+                    ))
+            )
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "201",
+                    description = "모든 옵션 검증과 등록 성공",
+                    content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                            name = "일괄 등록 완료",
+                            value = "{\"success\":true,\"data\":{\"itemCount\":3,\"requestedQuantity\":3}}"
+                    ))
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "빈 요청, 잘못된 옵션/수량, 중복 옵션 또는 20개 초과"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "미인증 또는 유효하지 않은 JWT"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "상품 옵션 없음. 오류 메시지에 옵션 ID를 포함합니다."),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "판매 중단, 비활성 옵션, 품절 또는 요청 수량 재고 부족. 실패 상품명과 옵션 정보를 오류 메시지에 포함합니다.")
+    })
+    public ResponseEntity<ApiResponse<CartBatchCreateResponse>> addItemsBatch(
+            @AuthenticationPrincipal Long memberId,
+            @Valid @RequestBody CartBatchCreateRequest request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(cartService.addItemsBatch(memberId, request)));
     }
 
     @PatchMapping("/{cartItemId}")

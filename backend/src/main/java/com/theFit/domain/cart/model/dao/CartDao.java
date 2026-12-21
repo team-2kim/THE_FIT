@@ -10,6 +10,8 @@ import java.util.List;
 @Mapper
 public interface CartDao {
 
+    CartProductOption findProductForUpdate(@Param("productId") Long productId);
+
     CartProductOption findProductOptionForUpdate(
             @Param("productOptionId") Long productOptionId
     );

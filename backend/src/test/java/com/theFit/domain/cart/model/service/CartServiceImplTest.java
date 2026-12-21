@@ -38,6 +38,7 @@ class CartServiceImplTest {
     @DisplayName("같은 옵션을 추가하면 기존 수량에 더하고 옵션 재고는 변경하지 않음")
     void addItemIncrementsExistingQuantity() {
         when(cartDao.findProductOptionForUpdate(256L)).thenReturn(option(256L, 3, true, "ON_SALE"));
+        when(cartDao.findProductForUpdate(1256L)).thenReturn(product(1256L, "ON_SALE"));
         when(cartDao.findByMemberAndProductOptionForUpdate(7L, 256L))
                 .thenReturn(item(20L, 7L, 256L, 2, 3, true, "ON_SALE", 39000));
         when(cartDao.updateQuantity(7L, 20L, 3)).thenReturn(1);
@@ -58,6 +59,7 @@ class CartServiceImplTest {
     @DisplayName("새 옵션은 장바구니 항목을 생성")
     void addItemCreatesNewLine() {
         when(cartDao.findProductOptionForUpdate(257L)).thenReturn(option(257L, 5, true, "ON_SALE"));
+        when(cartDao.findProductForUpdate(1257L)).thenReturn(product(1257L, "ON_SALE"));
         when(cartDao.findByMemberAndProductOptionForUpdate(7L, 257L)).thenReturn(null);
         when(cartDao.insert(any())).thenAnswer(invocation -> {
             CartItem item = invocation.getArgument(0);
@@ -79,6 +81,7 @@ class CartServiceImplTest {
     @DisplayName("기존 수량과 추가 수량 합계가 재고를 넘으면 변경하지 않음")
     void addItemRejectsCombinedQuantityOverStock() {
         when(cartDao.findProductOptionForUpdate(256L)).thenReturn(option(256L, 3, true, "ON_SALE"));
+        when(cartDao.findProductForUpdate(1256L)).thenReturn(product(1256L, "ON_SALE"));
         when(cartDao.findByMemberAndProductOptionForUpdate(7L, 256L))
                 .thenReturn(item(20L, 7L, 256L, 2, 3, true, "ON_SALE", 39000));
 
@@ -99,6 +102,9 @@ class CartServiceImplTest {
         when(cartDao.findProductOptionForUpdate(901L)).thenReturn(option(901L, 3, true, "OFF_SALE"));
         when(cartDao.findProductOptionForUpdate(902L)).thenReturn(option(902L, 3, false, "ON_SALE"));
         when(cartDao.findProductOptionForUpdate(903L)).thenReturn(option(903L, 0, true, "ON_SALE"));
+        when(cartDao.findProductForUpdate(1901L)).thenReturn(product(1901L, "OFF_SALE"));
+        when(cartDao.findProductForUpdate(1902L)).thenReturn(product(1902L, "ON_SALE"));
+        when(cartDao.findProductForUpdate(1903L)).thenReturn(product(1903L, "ON_SALE"));
 
         assertAddError(900L, CartErrorCode.PRODUCT_OPTION_NOT_FOUND);
         assertAddError(901L, CartErrorCode.PRODUCT_NOT_ON_SALE);
@@ -186,6 +192,7 @@ class CartServiceImplTest {
     void updateSameQuantityIsSuccessful() {
         when(cartDao.findProductOptionIdByMemberAndCartItemId(7L, 20L)).thenReturn(256L);
         when(cartDao.findProductOptionForUpdate(256L)).thenReturn(option(256L, 3, true, "ON_SALE"));
+        when(cartDao.findProductForUpdate(1256L)).thenReturn(product(1256L, "ON_SALE"));
         when(cartDao.findForUpdateByMemberAndCartItemId(7L, 20L))
                 .thenReturn(item(20L, 7L, 256L, 2, 3, true, "ON_SALE", 39000));
         when(cartDao.findByMemberAndCartItemId(7L, 20L))
@@ -223,10 +230,19 @@ class CartServiceImplTest {
     ) {
         CartProductOption option = new CartProductOption();
         option.setProductOptionId(id);
+        option.setProductId(id + 1000);
         option.setStockQuantity(stock);
         option.setActive(active);
         option.setProductStatus(productStatus);
         return option;
+    }
+
+    private static CartProductOption product(Long id, String status) {
+        CartProductOption product = new CartProductOption();
+        product.setProductId(id);
+        product.setProductName("테스트 상품 " + id);
+        product.setProductStatus(status);
+        return product;
     }
 
     private static CartItem item(
