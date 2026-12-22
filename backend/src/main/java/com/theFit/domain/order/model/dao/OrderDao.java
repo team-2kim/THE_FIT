@@ -5,6 +5,8 @@ import com.theFit.domain.order.model.dto.OrderCartLine;
 import com.theFit.domain.order.model.dto.OrderHeader;
 import com.theFit.domain.order.model.dto.OrderItemView;
 import com.theFit.domain.order.model.dto.OrderItemWrite;
+import com.theFit.domain.order.model.dto.OrderHistoryItemView;
+import com.theFit.domain.order.model.dto.OrderHistoryRow;
 import com.theFit.domain.order.model.dto.OrderPreviewCandidate;
 import com.theFit.domain.order.model.dto.OrderProduct;
 import com.theFit.domain.order.model.dto.OrderProductImage;
@@ -14,6 +16,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 @Mapper
 public interface OrderDao {
@@ -103,6 +106,28 @@ public interface OrderDao {
     List<OrderItemView> findItemsByOrderId(@Param("orderId") Long orderId);
 
     String findSuccessfulPaymentMethodByOrderId(@Param("orderId") Long orderId);
+
+    String findLatestPaymentStatusByOrderId(@Param("orderId") Long orderId);
+
+    List<OrderHistoryRow> findHistoryPage(
+            @Param("memberId") Long memberId,
+            @Param("offset") long offset,
+            @Param("size") int size,
+            @Param("orderStatus") String orderStatus,
+            @Param("deliveryStatus") String deliveryStatus,
+            @Param("startInclusive") LocalDateTime startInclusive,
+            @Param("endExclusive") LocalDateTime endExclusive
+    );
+
+    long countHistory(
+            @Param("memberId") Long memberId,
+            @Param("orderStatus") String orderStatus,
+            @Param("deliveryStatus") String deliveryStatus,
+            @Param("startInclusive") LocalDateTime startInclusive,
+            @Param("endExclusive") LocalDateTime endExclusive
+    );
+
+    List<OrderHistoryItemView> findHistoryItemsByOrderIds(@Param("orderIds") List<Long> orderIds);
 
     List<Long> findExpiredOrderIds(@Param("limit") Integer limit);
 

@@ -7,6 +7,10 @@ import com.theFit.domain.order.model.dto.OrderDetailResponse;
 import com.theFit.domain.order.model.dto.OrderPreviewRequest;
 import com.theFit.domain.order.model.dto.OrderPreviewResponse;
 import com.theFit.domain.order.model.dto.OrderStatusResponse;
+import com.theFit.domain.order.model.dto.OrderHistoryResponse;
+import com.theFit.domain.order.model.dto.OrderDeliveryResponse;
+
+import java.time.LocalDate;
 
 public interface OrderService {
 
@@ -19,4 +23,9 @@ public interface OrderService {
     OrderDetailResponse getOrder(Long memberId, String orderNumber);
 
     OrderStatusResponse getStatus(Long memberId, String orderNumber);
+
+    OrderHistoryResponse listOrders(Long memberId, int page, int size, String status,
+                                    LocalDate startDate, LocalDate endDate);
+
+    OrderDeliveryResponse getDelivery(Long memberId, String orderNumber);
 }

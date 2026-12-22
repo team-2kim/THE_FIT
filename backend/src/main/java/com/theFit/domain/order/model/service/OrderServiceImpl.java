@@ -3,6 +3,7 @@ package com.theFit.domain.order.model.service;
 import com.theFit.domain.cart.exception.CartErrorCode;
 import com.theFit.domain.order.exception.OrderErrorCode;
 import com.theFit.domain.order.model.dao.OrderDao;
+import com.theFit.domain.order.model.dao.DeliveryDao;
 import com.theFit.domain.order.model.dto.OrderAddressSnapshot;
 import com.theFit.domain.order.model.dto.OrderAmounts;
 import com.theFit.domain.order.model.dto.OrderCartLine;
@@ -12,6 +13,14 @@ import com.theFit.domain.order.model.dto.OrderCreateResult;
 import com.theFit.domain.order.model.dto.OrderDetailItemResponse;
 import com.theFit.domain.order.model.dto.OrderDetailResponse;
 import com.theFit.domain.order.model.dto.OrderHeader;
+import com.theFit.domain.order.model.dto.Delivery;
+import com.theFit.domain.order.model.dto.DeliveryStatus;
+import com.theFit.domain.order.model.dto.OrderDeliveryResponse;
+import com.theFit.domain.order.model.dto.OrderHistoryEntry;
+import com.theFit.domain.order.model.dto.OrderHistoryItem;
+import com.theFit.domain.order.model.dto.OrderHistoryItemView;
+import com.theFit.domain.order.model.dto.OrderHistoryResponse;
+import com.theFit.domain.order.model.dto.OrderHistoryRow;
 import com.theFit.domain.order.model.dto.OrderItemRequest;
 import com.theFit.domain.order.model.dto.OrderItemWrite;
 import com.theFit.domain.order.model.dto.OrderLine;
@@ -44,15 +53,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 @Service
 @RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
     private final OrderDao orderDao;
+    private final DeliveryDao deliveryDao;
     private final MemberDao memberDao;
     private final ProductImageService productImageService;
     private final OrderPricingPolicy pricingPolicy;
@@ -216,6 +231,7 @@ public class OrderServiceImpl implements OrderService {
                         productImageService.resolveImageUrl(item.getImageKey())
                 ))
                 .toList();
+        Delivery delivery = deliveryDao.findByOrderId(order.getOrderId());
         return new OrderDetailResponse(
                 order.getOrderId(),
                 order.getOrderNumber(),
@@ -234,7 +250,13 @@ public class OrderServiceImpl implements OrderService {
                 OrderUtcTime.fromDatabaseUtc(order.getPaymentExpiresAt()),
                 OrderUtcTime.fromDatabaseUtc(order.getCreatedAt()),
                 OrderUtcTime.fromDatabaseUtc(order.getPaidAt()),
-                orderDao.findSuccessfulPaymentMethodByOrderId(order.getOrderId())
+                orderDao.findSuccessfulPaymentMethodByOrderId(order.getOrderId()),
+                orderDao.findLatestPaymentStatusByOrderId(order.getOrderId()),
+                delivery == null ? null : delivery.getDeliveryStatus(),
+                delivery == null ? null : delivery.getCarrier(),
+                delivery == null ? null : delivery.getTrackingNumber(),
+                delivery == null ? null : OrderUtcTime.fromDatabaseUtc(delivery.getShippedAt()),
+                delivery == null ? null : OrderUtcTime.fromDatabaseUtc(delivery.getDeliveredAt())
         );
     }
 
@@ -252,6 +274,81 @@ public class OrderServiceImpl implements OrderService {
                 OrderUtcTime.fromDatabaseUtc(order.getPaymentExpiresAt()),
                 OrderUtcTime.fromDatabaseUtc(order.getPaidAt())
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderHistoryResponse listOrders(Long memberId, int page, int size, String status,
+                                           LocalDate startDate, LocalDate endDate) {
+        requireMember(memberId);
+        if (page < 1 || size < 1 || size > 50 || (startDate != null && endDate != null && startDate.isAfter(endDate))) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+
+        String orderStatus = null;
+        String deliveryStatus = null;
+        if (status != null && !status.isBlank()) {
+            try {
+                OrderStatus parsed = OrderStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+                if (Set.of(OrderStatus.PREPARING, OrderStatus.SHIPPING, OrderStatus.DELIVERED).contains(parsed)) {
+                    deliveryStatus = DeliveryStatus.valueOf(parsed.name()).name();
+                } else {
+                    orderStatus = parsed.name();
+                }
+            } catch (IllegalArgumentException exception) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+            }
+        }
+
+        ZoneId seoul = ZoneId.of("Asia/Seoul");
+        LocalDateTime startInclusive = startDate == null ? null
+                : LocalDateTime.ofInstant(startDate.atStartOfDay(seoul).toInstant(), ZoneOffset.UTC);
+        LocalDateTime endExclusive = endDate == null ? null
+                : LocalDateTime.ofInstant(endDate.plusDays(1).atStartOfDay(seoul).toInstant(), ZoneOffset.UTC);
+        long offset = (long) (page - 1) * size;
+        long total = orderDao.countHistory(memberId, orderStatus, deliveryStatus, startInclusive, endExclusive);
+        List<OrderHistoryRow> rows = orderDao.findHistoryPage(
+                memberId, offset, size, orderStatus, deliveryStatus, startInclusive, endExclusive
+        );
+
+        Map<Long, List<OrderHistoryItemView>> itemsByOrder = new HashMap<>();
+        if (!rows.isEmpty()) {
+            List<Long> orderIds = rows.stream().map(OrderHistoryRow::getOrderId).toList();
+            for (OrderHistoryItemView item : orderDao.findHistoryItemsByOrderIds(orderIds)) {
+                itemsByOrder.computeIfAbsent(item.getOrderId(), ignored -> new ArrayList<>()).add(item);
+            }
+        }
+        List<OrderHistoryEntry> items = rows.stream().map(row -> {
+            List<OrderHistoryItem> orderItems = itemsByOrder.getOrDefault(row.getOrderId(), List.of()).stream()
+                    .map(item -> new OrderHistoryItem(
+                            item.getProductId(), item.getProductName(), productImageService.resolveImageUrl(item.getImageKey()),
+                            item.getColor(), item.getSize(), item.getQuantity(), item.getUnitPrice(), item.getTotalPrice()
+                    )).toList();
+            return new OrderHistoryEntry(
+                    row.getOrderNumber(), row.getOrderType(), row.getOrderStatus(), row.getTotalProductAmount(),
+                    row.getShippingFee(), row.getTotalAmount(), orderItems.size(),
+                    orderItems.stream().mapToLong(item -> item.quantity() == null ? 0 : item.quantity()).sum(),
+                    OrderUtcTime.fromDatabaseUtc(row.getCreatedAt()), OrderUtcTime.fromDatabaseUtc(row.getPaidAt()),
+                    OrderUtcTime.fromDatabaseUtc(row.getPaymentExpiresAt()), row.getDeliveryStatus(), orderItems
+            );
+        }).toList();
+        int totalPages = total == 0 ? 0 : (int) ((total + size - 1) / size);
+        return new OrderHistoryResponse(items, page, size, total, totalPages, page < totalPages);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderDeliveryResponse getDelivery(Long memberId, String orderNumber) {
+        requireMember(memberId);
+        requireOrderNumber(orderNumber);
+        OrderHeader order = orderDao.findByMemberAndOrderNumber(memberId, orderNumber);
+        if (order == null) throw new BusinessException(OrderErrorCode.ORDER_NOT_FOUND);
+        Delivery delivery = deliveryDao.findByOrderId(order.getOrderId());
+        if (delivery == null) throw new BusinessException(OrderErrorCode.DELIVERY_NOT_FOUND);
+        return new OrderDeliveryResponse(order.getOrderNumber(), order.getOrderStatus(), delivery.getDeliveryStatus(),
+                delivery.getCarrier(), delivery.getTrackingNumber(),
+                OrderUtcTime.fromDatabaseUtc(delivery.getShippedAt()),
+                OrderUtcTime.fromDatabaseUtc(delivery.getDeliveredAt()));
     }
 
     private List<OrderLine> previewCart(Long memberId, List<Long> cartItemIds) {
