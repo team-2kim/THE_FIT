@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.theFit.domain.order.model.dao.OrderCancellationDao">
+    <sql id="columns">
+        oc.order_cancellation_id, oc.order_id, ord.order_number, oc.payment_id,
+        oc.cancellation_request_id, oc.pg_idempotency_key, oc.cancellation_type,
+        oc.cancellation_reason, oc.cancellation_status, oc.cancel_amount,
+        oc.previous_order_status, oc.pg_transaction_key, oc.failure_code, oc.failure_message,
+        oc.reconciliation_attempts, oc.requested_at, oc.completed_at, oc.failed_at,
+        pay.payment_key, pay.pg_order_id, pay.amount AS payment_amount, pay.payment_status
+    </sql>
+
+    <select id="findByOrderAndRequestForUpdate" resultType="com.theFit.domain.order.model.dto.OrderCancellation">
+        SELECT <include refid="columns"/>
+        FROM order_cancellations oc
+        JOIN orders ord ON ord.order_id = oc.order_id
+        LEFT JOIN payments pay ON pay.payment_id = oc.payment_id
+        WHERE oc.order_id = #{orderId} AND oc.cancellation_request_id = #{requestId}
+        FOR UPDATE
+    </select>
+
+    <select id="findActiveByOrderForUpdate" resultType="com.theFit.domain.order.model.dto.OrderCancellation">
+        SELECT <include refid="columns"/>
+        FROM order_cancellations oc
+        JOIN orders ord ON ord.order_id = oc.order_id
+        LEFT JOIN payments pay ON pay.payment_id = oc.payment_id
+        WHERE oc.order_id = #{orderId} AND oc.cancellation_status IN ('PROCESSING', 'UNKNOWN')
+        ORDER BY oc.order_cancellation_id DESC LIMIT 1 FOR UPDATE
+    </select>
+
+    <select id="findLatestByOrder" resultType="com.theFit.domain.order.model.dto.OrderCancellation">
+        SELECT <include refid="columns"/>
+        FROM order_cancellations oc
+        JOIN orders ord ON ord.order_id = oc.order_id
+        LEFT JOIN payments pay ON pay.payment_id = oc.payment_id
+        WHERE oc.order_id = #{orderId}
+        ORDER BY oc.order_cancellation_id DESC LIMIT 1
+    </select>
+
+    <select id="findById" resultType="com.theFit.domain.order.model.dto.OrderCancellation">
+        SELECT <include refid="columns"/>
+        FROM order_cancellations oc
+        JOIN orders ord ON ord.order_id = oc.order_id
+        LEFT JOIN payments pay ON pay.payment_id = oc.payment_id
+        WHERE oc.order_cancellation_id = #{cancellationId}
+    </select>
+
+    <select id="findByIdForUpdate" resultType="com.theFit.domain.order.model.dto.OrderCancellation">
+        SELECT <include refid="columns"/>
+        FROM order_cancellations oc
+        JOIN orders ord ON ord.order_id = oc.order_id
+        LEFT JOIN payments pay ON pay.payment_id = oc.payment_id
+        WHERE oc.order_cancellation_id = #{cancellationId}
+        FOR UPDATE
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="cancellation.orderCancellationId" keyColumn="order_cancellation_id">
+        INSERT INTO order_cancellations (
+            order_id, payment_id, cancellation_request_id, pg_idempotency_key, cancellation_type,
+            cancellation_reason, cancellation_status, cancel_amount, previous_order_status
+        ) VALUES (
+            #{cancellation.orderId}, #{cancellation.paymentId}, #{cancellation.cancellationRequestId},
+            #{cancellation.pgIdempotencyKey}, #{cancellation.cancellationType},
+            #{cancellation.cancellationReason}, #{cancellation.cancellationStatus},
+            #{cancellation.cancelAmount}, #{cancellation.previousOrderStatus}
+        )
+    </insert>
+
+    <update id="completeUnpaid">
+        UPDATE order_cancellations
+        SET cancellation_status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP,
+            failure_code = NULL, failure_message = NULL
+        WHERE order_cancellation_id = #{cancellationId}
+          AND cancellation_type = 'UNPAID' AND cancellation_status = 'PROCESSING'
+    </update>
+
+    <update id="completePaid">
+        UPDATE order_cancellations
+        SET cancellation_status = 'COMPLETED', completed_at = CURRENT_TIMESTAMP,
+            pg_transaction_key = #{transactionKey}, failure_code = NULL, failure_message = NULL
+        WHERE order_cancellation_id = #{cancellationId}
+          AND cancellation_type = 'PAID' AND cancellation_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+
+    <update id="markFailed">
+        UPDATE order_cancellations
+        SET cancellation_status = 'FAILED', failed_at = CURRENT_TIMESTAMP,
+            failure_code = #{code}, failure_message = #{message}
+        WHERE order_cancellation_id = #{cancellationId}
+          AND cancellation_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+
+    <update id="markUnknown">
+        UPDATE order_cancellations
+        SET cancellation_status = 'UNKNOWN',
+            failure_code = #{code}, failure_message = #{message}
+        WHERE order_cancellation_id = #{cancellationId}
+          AND cancellation_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+
+    <update id="claimForReconciliation">
+        UPDATE order_cancellations
+        SET reconciliation_attempts = reconciliation_attempts + 1
+        WHERE order_cancellation_id = #{cancellationId}
+          AND cancellation_status IN ('PROCESSING', 'UNKNOWN')
+          AND reconciliation_attempts &lt; #{maxAttempts}
+          AND updated_at &lt;= TIMESTAMPADD(SECOND, -#{staleSeconds}, CURRENT_TIMESTAMP)
+    </update>
+
+    <update id="touchManualReview">
+        UPDATE order_cancellations SET updated_at = CURRENT_TIMESTAMP
+        WHERE order_cancellation_id = #{cancellationId} AND cancellation_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+
+    <select id="findReconciliationCandidates" resultType="long">
+        SELECT order_cancellation_id FROM order_cancellations
+        WHERE cancellation_type = 'PAID' AND cancellation_status IN ('PROCESSING', 'UNKNOWN')
+          AND reconciliation_attempts &lt; #{maxAttempts}
+          AND updated_at &lt;= TIMESTAMPADD(SECOND, -#{staleSeconds}, CURRENT_TIMESTAMP)
+        ORDER BY updated_at, order_cancellation_id LIMIT #{limit}
+    </select>
+
+    <select id="findManualReviewIds" resultType="long">
+        SELECT order_cancellation_id FROM order_cancellations
+        WHERE cancellation_type = 'PAID' AND cancellation_status IN ('PROCESSING', 'UNKNOWN')
+          AND reconciliation_attempts &gt;= #{maxAttempts}
+          AND updated_at &lt;= TIMESTAMPADD(SECOND, -#{staleSeconds}, CURRENT_TIMESTAMP)
+        ORDER BY updated_at, order_cancellation_id LIMIT #{limit}
+    </select>
+</mapper>

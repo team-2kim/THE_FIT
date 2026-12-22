@@ -16,6 +16,12 @@ public record OrderHistoryEntry(
         Instant paidAt,
         Instant paymentExpiresAt,
         DeliveryStatus deliveryStatus,
-        List<OrderHistoryItem> items
+        List<OrderHistoryItem> items,
+        boolean cancelable,
+        CancellationStatus cancellationStatus,
+        Instant canceledAt,
+        Integer cancelAmount,
+        String cancelReason,
+        String cancelUnavailableReason
 ) {
 }

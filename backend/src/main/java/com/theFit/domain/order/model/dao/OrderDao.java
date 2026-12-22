@@ -139,6 +139,14 @@ public interface OrderDao {
 
     int markPaymentFailed(@Param("orderId") Long orderId);
 
+    int markCanceled(@Param("orderId") Long orderId);
+
+    int markCancelPending(@Param("orderId") Long orderId);
+
+    int completeCancelPending(@Param("orderId") Long orderId);
+
+    int restoreOrderStatus(@Param("orderId") Long orderId, @Param("orderStatus") String orderStatus);
+
     int deleteCartItemIfOrderSnapshotMatches(
             @Param("memberId") Long memberId,
             @Param("cartItemId") Long cartItemId,

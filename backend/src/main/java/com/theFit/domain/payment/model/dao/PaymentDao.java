@@ -13,6 +13,8 @@ public interface PaymentDao {
     PaymentRecord findByIdForUpdate(@Param("paymentId") Long paymentId);
     PaymentRecord findActiveByOrderIdForUpdate(@Param("orderId") Long orderId);
     PaymentRecord findLatestByOrderId(@Param("orderId") Long orderId);
+    PaymentRecord findLatestByOrderIdForUpdate(@Param("orderId") Long orderId);
+    PaymentRecord findDoneByOrderIdForUpdate(@Param("orderId") Long orderId);
     PaymentRecord findByPaymentKey(@Param("paymentKey") String paymentKey);
     int insert(@Param("payment") PaymentRecord payment);
     int markProcessing(@Param("paymentId") Long paymentId, @Param("paymentKey") String paymentKey);
@@ -24,6 +26,8 @@ public interface PaymentDao {
     int incrementReconciliationAttempts(@Param("paymentId") Long paymentId);
     int touchManualReview(@Param("paymentId") Long paymentId);
     int markReadyExpiredForOrder(@Param("orderId") Long orderId);
+    int markReadyCanceledForOrder(@Param("orderId") Long orderId);
+    int markCanceled(@Param("paymentId") Long paymentId, @Param("canceledAt") java.time.LocalDateTime canceledAt);
     List<Long> findReconciliationCandidates(@Param("staleSeconds") long staleSeconds,
                                             @Param("limit") int limit,
                                             @Param("maxAttempts") int maxAttempts);

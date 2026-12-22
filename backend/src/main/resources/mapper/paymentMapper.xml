@@ -38,6 +38,18 @@
         WHERE pay.order_id = #{orderId}
         ORDER BY pay.payment_id DESC LIMIT 1
     </select>
+    <select id="findLatestByOrderIdForUpdate" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
+        SELECT <include refid="paymentRecordColumns"/>
+        FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
+        WHERE pay.order_id = #{orderId}
+        ORDER BY pay.payment_id DESC LIMIT 1 FOR UPDATE
+    </select>
+    <select id="findDoneByOrderIdForUpdate" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
+        SELECT <include refid="paymentRecordColumns"/>
+        FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
+        WHERE pay.order_id = #{orderId} AND pay.payment_status = 'DONE'
+        ORDER BY pay.payment_id DESC LIMIT 1 FOR UPDATE
+    </select>
     <select id="findByPaymentKey" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
         SELECT <include refid="paymentRecordColumns"/>
         FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
@@ -77,6 +89,14 @@
     <update id="markReadyExpiredForOrder">
         UPDATE payments SET payment_status = 'EXPIRED'
         WHERE order_id = #{orderId} AND payment_status = 'READY'
+    </update>
+    <update id="markReadyCanceledForOrder">
+        UPDATE payments SET payment_status = 'CANCELED', canceled_at = CURRENT_TIMESTAMP
+        WHERE order_id = #{orderId} AND payment_status = 'READY'
+    </update>
+    <update id="markCanceled">
+        UPDATE payments SET payment_status = 'CANCELED', canceled_at = #{canceledAt}
+        WHERE payment_id = #{paymentId} AND payment_status = 'DONE'
     </update>
     <select id="findReconciliationCandidates" resultType="long">
         SELECT payment_id FROM payments
