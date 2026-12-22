@@ -3,6 +3,9 @@ package com.theFit.domain.order.controller;
 import com.theFit.domain.member.model.dao.MemberDao;
 import com.theFit.domain.member.model.dto.Member;
 import com.theFit.domain.order.model.dto.OrderCreateRequest;
+import com.theFit.domain.order.model.dto.OrderCancelRequest;
+import com.theFit.domain.order.model.dto.OrderCancellationResponse;
+import com.theFit.domain.order.model.dto.CancellationStatus;
 import com.theFit.domain.order.model.dto.OrderCreateResponse;
 import com.theFit.domain.order.model.dto.OrderCreateResult;
 import com.theFit.domain.order.model.dto.OrderDetailResponse;
@@ -15,6 +18,7 @@ import com.theFit.domain.order.model.dto.OrderPreviewResponse;
 import com.theFit.domain.order.model.dto.OrderStatus;
 import com.theFit.domain.order.model.dto.OrderStatusResponse;
 import com.theFit.domain.order.model.service.OrderService;
+import com.theFit.domain.order.model.service.OrderCancellationService;
 import com.theFit.domain.order.exception.OrderErrorCode;
 import com.theFit.global.exception.BusinessException;
 import com.theFit.global.security.AccessTokenStore;
@@ -57,6 +61,9 @@ class OrderControllerTest {
     private OrderService orderService;
 
     @MockitoBean
+    private OrderCancellationService orderCancellationService;
+
+    @MockitoBean
     private AccessTokenStore accessTokenStore;
 
     @MockitoBean
@@ -75,7 +82,38 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
         mockMvc.perform(get("/api/orders/{orderNumber}/delivery", ORDER_NUMBER))
                 .andExpect(status().isUnauthorized());
-        verifyNoInteractions(orderService);
+        mockMvc.perform(post("/api/orders/{orderNumber}/cancel", ORDER_NUMBER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cancellationRequestId\":\"a4a0d74c-0b8d-4a72-98f3-087b0686b584\",\"cancelReason\":\"단순 변심\"}"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(orderService, orderCancellationService);
+    }
+
+    @Test
+    @DisplayName("주문 취소 완료는 200, 취소 결과 확인 중은 202로 반환")
+    void cancellationEndpointDistinguishesCompletedAndPending() throws Exception {
+        String token = authenticatedToken();
+        var completed = new OrderCancellationResponse(ORDER_NUMBER, OrderStatus.CANCELED,
+                CancellationStatus.COMPLETED, 0, "단순 변심", CREATED_AT, CREATED_AT, "주문이 취소되었습니다.");
+        var pending = new OrderCancellationResponse(ORDER_NUMBER, OrderStatus.CANCEL_PENDING,
+                CancellationStatus.UNKNOWN, 64000, "단순 변심", CREATED_AT, null, "취소 결과를 확인하고 있습니다.");
+        when(orderCancellationService.cancel(eq(MEMBER_ID), eq(ORDER_NUMBER), any(OrderCancelRequest.class)))
+                .thenReturn(completed).thenReturn(pending);
+        when(orderCancellationService.getCancellation(MEMBER_ID, ORDER_NUMBER)).thenReturn(pending);
+        String body = "{\"cancellationRequestId\":\"a4a0d74c-0b8d-4a72-98f3-087b0686b584\",\"cancelReason\":\"단순 변심\"}";
+
+        mockMvc.perform(post("/api/orders/{orderNumber}/cancel", ORDER_NUMBER)
+                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cancellationStatus").value("COMPLETED"));
+        mockMvc.perform(post("/api/orders/{orderNumber}/cancel", ORDER_NUMBER)
+                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.orderStatus").value("CANCEL_PENDING"));
+        mockMvc.perform(get("/api/orders/{orderNumber}/cancellation", ORDER_NUMBER)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cancellationStatus").value("UNKNOWN"));
     }
 
     @Test

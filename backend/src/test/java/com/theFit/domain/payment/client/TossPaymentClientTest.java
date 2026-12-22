@@ -28,6 +28,37 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class TossPaymentClientTest {
     @Test
+    void sendsFullCancellationToExactTossEndpointWithSeparateIdempotencyKey() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        TossPaymentProperties properties = new TossPaymentProperties(
+                "test_sk_test-value", "https://shop.example", Duration.ofMinutes(5), Duration.ofMinutes(15),
+                Duration.ofSeconds(5), Duration.ofSeconds(30), Duration.ofSeconds(60), 100, 10, 2,
+                "2024-06-01", true, Duration.ofSeconds(3), Duration.ofSeconds(10));
+        TossPaymentClient client = new TossPaymentClient(
+                new PaymentClientConfig().configureBaseUrl(builder).build(), properties);
+
+        server.expect(requestTo("https://api.tosspayments.com/v1/payments/pk_test-123/cancel"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Idempotency-Key", "THEFIT_CANCEL_immutable-key"))
+                .andExpect(content().json("{\"cancelReason\":\"단순 변심\"}"))
+                .andRespond(withSuccess("""
+                        {"version":"2024-06-01","paymentKey":"pk_test-123","orderId":"TFPG_1234567890",
+                         "status":"CANCELED","currency":"KRW","totalAmount":12900,"balanceAmount":0,
+                         "cancels":[{"cancelAmount":12900,"cancelReason":"단순 변심",
+                         "canceledAt":"2026-12-23T01:00:00+00:00","transactionKey":"tx_test_123","cancelStatus":"DONE"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        var response = client.cancel("pk_test-123", "단순 변심", "THEFIT_CANCEL_immutable-key");
+
+        assertEquals("CANCELED", response.status());
+        assertEquals(0, response.balanceAmount());
+        assertEquals("DONE", response.cancels().getFirst().cancelStatus());
+        assertEquals("tx_test_123", response.cancels().getFirst().transactionKey());
+        server.verify();
+    }
+
+    @Test
     void usesApiIndividualTestKeyBasicAuthAndStableIdempotencyHeader() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
