@@ -1134,6 +1134,190 @@ input:disabled {
     }
 }
 
+/* Order cancellation modal is isolated from checkout and account form layouts. */
+.oh-notice,
+.oh-cancel-status {
+    margin: 12px 0;
+    color: #47644d;
+    font-size: 13px;
+}
+.oh-detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+.oh-backdrop {
+    position: fixed;
+    z-index: 1200;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow-y: auto;
+    padding: 20px;
+    background: rgb(0 0 0 / 48%);
+}
+.oc-modal {
+    position: relative;
+    width: min(100%, 520px);
+    max-height: min(90vh, 850px);
+    overflow-y: auto;
+    padding: 30px;
+    background: #fff;
+    color: #202020;
+}
+.oc-close {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    border: 0;
+    padding: 4px 8px;
+    background: transparent;
+    color: #444;
+    font-size: 25px;
+    cursor: pointer;
+}
+.oc-eyebrow {
+    margin: 0 0 8px;
+    color: #777;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+}
+.oc-modal h2 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 500;
+}
+.oc-copy,
+.oc-warning,
+.oc-message {
+    color: #666;
+    font-size: 13px;
+    line-height: 1.6;
+}
+.oc-order {
+    margin: 20px 0;
+    border-block: 1px solid #dedede;
+    padding: 14px 0;
+}
+.oc-order > strong {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+.oc-order article {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+}
+.oc-image {
+    display: grid;
+    flex: 0 0 48px;
+    place-items: center;
+    width: 48px;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    background: #f4f4f4;
+    color: #888;
+    font:
+        9px Georgia,
+        serif;
+}
+.oc-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.oc-item-info {
+    display: grid;
+    min-width: 0;
+    gap: 4px;
+    font-size: 13px;
+}
+.oc-item-info span {
+    overflow-wrap: anywhere;
+}
+.oc-item-info small,
+.oc-count {
+    color: #777;
+    font-size: 11px;
+}
+.oc-label {
+    display: block;
+    margin: 14px 0 8px;
+    font-size: 13px;
+}
+.oc-modal select,
+.oc-modal textarea {
+    width: 100%;
+    min-height: 42px;
+    border: 1px solid #d9d9d9;
+    border-radius: 0;
+    padding: 10px;
+    background: #fff;
+    color: #202020;
+    font: inherit;
+}
+.oc-modal textarea {
+    margin-top: 10px;
+    resize: vertical;
+}
+.oc-count {
+    display: block;
+    margin-top: 4px;
+    text-align: right;
+}
+.oc-amount {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid #dedede;
+    font-size: 13px;
+}
+.oc-amount strong {
+    font-size: 18px;
+}
+.oc-warning {
+    margin: 10px 0;
+    color: #8b4d4d;
+}
+.oc-message {
+    color: #47644d;
+}
+.oc-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+}
+.oc-actions .btn {
+    min-height: 44px;
+}
+
+@media (max-width: 680px) {
+    .oh-detail-actions {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .oc-backdrop {
+        place-items: end center;
+        padding: 0;
+    }
+    .oc-modal {
+        width: 100%;
+        max-height: 92vh;
+        padding: 26px 18px calc(22px + env(safe-area-inset-bottom));
+    }
+    .oc-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
+
 /* Standalone payment pages are intentionally outside the storefront shell. */
 #app.payment-flow-app {
     width: 100%;

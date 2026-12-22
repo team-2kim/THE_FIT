@@ -21,6 +21,7 @@ import {
 } from '../payment-domain.js';
 import { openTossPaymentWindow } from '../toss-payment-window.js';
 import PageHead from '../components/PageHead.vue';
+import OrderCancelModal from '../components/OrderCancelModal.vue';
 import { useShop } from '../store.js';
 
 const route = useRoute();
@@ -41,6 +42,7 @@ const qrError = ref('');
 const directPaying = ref(false);
 const directError = ref('');
 const failedImages = ref([]);
+const cancelModalOpen = ref(false);
 let requestVersion = 0;
 let ticker = null;
 let poller = null;
@@ -322,6 +324,11 @@ function expiredDestination() {
     return productId ? `/products/${productId}` : '/products';
 }
 
+async function onCancellationUpdated(result) {
+    cancelModalOpen.value = false;
+    await router.replace(`/mypage/orders/${encodeURIComponent(result.orderNumber)}`);
+}
+
 onBeforeUnmount(() => {
     requestVersion += 1;
     stopActivity();
@@ -546,6 +553,14 @@ onBeforeUnmount(() => {
             </section>
 
             <div class="payment-pending-actions">
+                <button
+                    v-if="order.cancelable && status === 'PENDING_PAYMENT'"
+                    class="btn"
+                    type="button"
+                    @click="cancelModalOpen = true"
+                >
+                    주문 취소
+                </button>
                 <RouterLink
                     v-if="status === 'EXPIRED'"
                     class="btn btn-primary"
@@ -556,5 +571,11 @@ onBeforeUnmount(() => {
                 <button class="btn" type="button" @click="backToShopping">쇼핑 계속하기</button>
             </div>
         </template>
+        <OrderCancelModal
+            :show="cancelModalOpen"
+            :order="order"
+            @close="cancelModalOpen = false"
+            @updated="onCancellationUpdated"
+        />
     </div>
 </template>
