@@ -16,6 +16,8 @@ public interface MemberDao {
     // 회원 ID로 회원 조회
     Member findById(@Param("memberId") Long memberId);
 
+    Long lockById(@Param("memberId") Long memberId);
+
     // 회원정보 수정
     int updateMember(Member member);
 

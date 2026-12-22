@@ -64,6 +64,13 @@
 
     </select>
 
+    <select id="lockById" resultType="long">
+        SELECT member_id
+        FROM members
+        WHERE member_id = #{memberId}
+        FOR UPDATE
+    </select>
+
     <!-- 회원정보 수정 -->
     <update id="updateMember"
             parameterType="com.theFit.domain.member.model.dto.Member">
