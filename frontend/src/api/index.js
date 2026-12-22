@@ -4,6 +4,7 @@ import * as virtualFitting from './virtual-fitting.js';
 import * as stylingReport from './styling-report.js';
 import * as fittingArchive from './fitting-archive.js';
 import * as cart from './cart.js';
+import { buildProductsPagePath } from '../catalog-pagination.js';
 
 export const isMock = import.meta.env?.VITE_USE_MOCK === 'true';
 
@@ -56,6 +57,8 @@ const real = {
 
         return request('/products?' + params, { auth: false });
     },
+
+    productsPage: (filters = {}) => request(buildProductsPagePath(filters), { auth: false }),
 
     product: (id) => request('/products/' + id, { auth: false }),
 
