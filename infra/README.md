@@ -1,8 +1,19 @@
-# THE FIT 로컬 개발 환경 구성
+# THE FIT 인프라 환경 구성
 
-Docker Compose를 사용하여 팀원들의 MySQL 및 Redis 개발 환경을 통일합니다.
+Docker Compose를 사용하여 팀원의 로컬 개발 환경과 AWS 운영 환경을 구성합니다.
 
-Spring Boot와 Vue는 로컬에서 실행하며, MySQL과 Redis는 Docker 컨테이너에서 실행합니다.
+| 구분 | 실행 방식 | Compose 파일 / 환경변수 |
+| --- | --- | --- |
+| 로컬 개발 | Spring Boot, Vue 로컬 실행 / MySQL, Redis 컨테이너 실행 | `compose.yaml`, `.env` |
+| 로컬 Docker 검증 | 전체 서비스 컨테이너 실행 (필요 시) | `compose.prod.yaml` + `compose.local.yaml`, `.env.prod` |
+| AWS 운영 | Vue/Nginx, Spring Boot, MySQL, Redis 컨테이너 실행 | `compose.prod.yaml` + `compose.https.yaml`, `.env.prod` |
+
+AI API는 별도의 `THE_FIT_AI` 저장소 및 EC2에서 운영합니다.
+
+- [로컬 개발 환경](#1-개발-환경): 1~13절
+- [AWS 운영 환경 및 HTTPS 가이드](#14-aws-운영-환경): 14~17절
+
+1~13절의 명령어는 로컬 개발 환경에만 해당합니다. 운영 서버에서는 14절 이후의 명령어를 사용합니다.
 
 ## 1. 개발 환경
 
@@ -32,13 +43,23 @@ docker info
 ## 3. 디렉토리 구조
 
 ```text
-FIT_ME/
+THE_FIT/
 ├── backend/
 ├── frontend/
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── nginx.https.conf
 ├── infra/
 │   ├── compose.yaml
+│   ├── compose.prod.yaml
+│   ├── compose.local.yaml
+│   ├── compose.https.yaml
 │   ├── .env.example
+│   ├── .env.prod.example
 │   ├── .env
+│   ├── .env.prod
+│   ├── scripts/
+│   │   └── reload-nginx.sh
 │   ├── .gitignore
 │   └── README.md
 └── .gitignore
@@ -46,11 +67,19 @@ FIT_ME/
 
 | 파일 | 설명 |
 | --- | --- |
-| `compose.yaml` | MySQL 및 Redis 컨테이너 실행 설정 |
+| `compose.yaml` | 로컬 MySQL 및 Redis 컨테이너 실행 설정 |
+| `compose.prod.yaml` | 웹·백엔드 운영 컨테이너 구성 |
+| `compose.local.yaml` | 로컬 전체 컨테이너 검증용 추가 설정 |
+| `compose.https.yaml` | 운영 HTTPS 포트 및 인증서 볼륨 연결 |
+| `frontend/nginx.conf` | 기본 HTTP 및 API Reverse Proxy 설정 |
+| `frontend/nginx.https.conf` | 운영 HTTPS 및 HTTP 리다이렉트 설정 |
+| `scripts/reload-nginx.sh` | 인증서 갱신 후 Nginx Reload용 스크립트 |
+| `.env.prod.example` | 운영 환경변수 템플릿 |
+| `.env.prod` | 실제 운영 환경변수 (Git 제외) |
 | `.env.example` | 환경변수 설정 템플릿 |
 | `.env` | 로컬 환경에서 사용할 실제 환경변수 |
 | `.gitignore` | 민감정보 및 로컬 설정 파일 Git 제외 |
-| `README.md` | 로컬 개발 환경 실행 가이드 |
+| `README.md` | 로컬 개발 및 운영 환경 실행 가이드 |
 
 ## 4. 환경변수 설정
 
@@ -230,7 +259,7 @@ Redis는 로컬 개발용 임시 데이터 저장소로 사용하며, 현재 영
 spring.application.name=theFit
 
 # Environment
-spring.config.import=file:../infra/.env[.properties]
+spring.config.import=optional:file:../infra/.env[.properties]
 
 # MySQL
 spring.datasource.url=jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME}
@@ -247,7 +276,7 @@ mybatis.mapper-locations=classpath:/mapper/**/*.xml
 mybatis.configuration.map-underscore-to-camel-case=true
 ```
 
-별도의 `backend/.env` 파일은 생성하지 않습니다.
+별도의 `backend/.env` 파일은 생성하지 않습니다. 운영 컨테이너에서는 `.env.prod`를 환경변수로 주입하며 로컬 파일에 의존하지 않습니다.
 
 IntelliJ에서 `backend` 디렉토리를 프로젝트로 열고 실행합니다.
 
@@ -258,7 +287,7 @@ IntelliJ에서 `backend` 디렉토리를 프로젝트로 열고 실행합니다.
 | 항목 | 설정값 |
 | --- | --- |
 | JDK | Java 21 |
-| Working directory | FIT_ME/backend |
+| Working directory | THE_FIT/backend |
 | Main class | com.theFit.theFitApplication |
 
 환경변수 파일을 상대 경로로 참조하므로 Working directory는 반드시 `backend` 디렉토리로 설정합니다.
@@ -324,7 +353,7 @@ docker compose down -v
 docker compose up -d
 ```
 
-**주의: `docker compose down -v`를 실행하면 MySQL 볼륨이 삭제되어 기존 데이터베이스 및 데이터가 모두 제거됩니다.**
+**주의: `docker compose down -v`를 실행하면 MySQL 볼륨이 삭제되어 기존 데이터베이스 및 데이터가 모두 제거됩니다. 운영 서버에서는 실행하지 않습니다.**
 
 데이터베이스를 초기화해야 하는 경우에만 실행합니다.
 
@@ -439,7 +468,7 @@ MySQL은 최초 초기화 과정에서 시간이 소요될 수 있으므로 잠�
 docker compose ps
 ```
 
-## 12. 데이터 및 보안 관리 정책
+## 12. 로컬 데이터 및 보안 관리 정책
 
 - MySQL 데이터는 Docker Named Volume을 사용하여 유지합니다.
 - MySQL 서버의 문자셋은 `utf8mb4`를 사용합니다.
@@ -462,3 +491,281 @@ docker compose ps
 - [ ] MySQL 접속 확인
 - [ ] Redis PING 테스트
 - [ ] Spring Boot 실행 및 DB 연결 확인
+
+---
+
+## 14. AWS 운영 환경
+
+### 14.1 구성
+
+AWS Asia Pacific (Sydney, `ap-southeast-2`) 리전에 EC2 t3.small 두 대를 구성합니다. 웹·백엔드 서버에는 Vue/Nginx, Spring Boot, MySQL, Redis를 배포하고, AI 서버에는 별도 저장소인 THE_FIT_AI를 배포합니다.
+
+| 구성 요소 | 역할 |
+| --- | --- |
+| DuckDNS | 서비스 도메인 `thefit.duckdns.org` |
+| Nginx | HTTP/HTTPS 진입점, 정적 파일 제공 및 API Reverse Proxy |
+| Let's Encrypt | SSL 인증서 발급 |
+| Certbot | 인증서 발급 및 자동 갱신 |
+| EC2 IAM Role | 애플리케이션 S3 접근 |
+| Docker Compose | 컨테이너 실행 및 관리 |
+
+브라우저는 HTTPS로 Nginx에 접근합니다. Spring Boot와 AI 서버는 VPC 내 사설 IP를 이용해 통신합니다. MySQL, Redis, Spring Boot의 내부 포트는 호스트에 공개하지 않습니다.
+
+- 배포 기준: `develop` 브랜치
+- 배포 방식: 수동 Git Pull 및 Docker 이미지 빌드
+- 서비스 주소: [https://thefit.duckdns.org](https://thefit.duckdns.org)
+- 상세 설계: [인프라 아키텍처](../docs/infrastructure-architecture.md)
+
+### 14.2 사전 준비
+
+- 웹·백엔드 EC2에 Ubuntu, Git, Docker 및 Docker Compose 설치
+- 저장소를 `~/apps/THE_FIT`에 Clone하고 `develop` 브랜치 선택
+- DuckDNS 도메인에 웹 서버의 공인 IP 연결 (고정 IP 연결 여부 확인)
+- 웹 서버 Security Group의 TCP 80, 443 인바운드 허용
+- AI 서버 TCP 8000은 웹 서버 Security Group에서만 접근하도록 설정
+- EC2에 S3 접근에 필요한 IAM Role 연결
+
+### 14.3 운영 환경변수
+
+웹 서버 EC2에서 실행합니다. 기존 운영 파일이 있는 경우 덮어쓰지 않습니다.
+
+```bash
+cd ~/apps/THE_FIT/infra
+
+if [ ! -f .env.prod ]; then
+    cp .env.prod.example .env.prod
+    chmod 600 .env.prod
+fi
+
+nano .env.prod
+```
+
+운영 키를 입력합니다. 값은 저장소에 커밋하지 않습니다.
+
+| 항목 | 설정 기준 |
+| --- | --- |
+| DB / JWT | 운영 DB 계정, 비밀번호, JWT Secret |
+| AI_BASE_URL | AI 서버의 사설 IP와 8000 포트 |
+| 서비스 토큰 | AI 서버와 동일한 기능별 토큰 |
+| S3_REGION | ap-southeast-2 |
+| S3_PROFILE | 공란 (EC2 IAM Role 사용) |
+| S3_PRODUCT_BUCKET / S3_USER_BUCKET | 실제 사용할 S3 버킷 |
+| 결제 관련 설정 | 결제 기능 도입 시 HTTPS 서비스 주소와 운영 정책에 일치하도록 설정 |
+
+`compose.prod.yaml`에서 사용하는 나머지 필수 변수는 `.env.prod.example` 및 애플리케이션 설정을 기준으로 입력합니다. AWS 장기 액세스 키 또는 로컬 AWS 프로필의 자격 증명은 운영 서버로 복사하지 않습니다.
+
+## 15. 최초 HTTPS 설정
+
+인증서가 이미 발급되어 있고 HTTPS가 정상 동작하는 환경에서는 이 절을 반복하지 않고 17절의 재배포 절차를 사용합니다.
+
+### 15.1 Certbot 설치
+
+```bash
+sudo apt update
+sudo apt install -y certbot
+
+sudo mkdir -p /var/www/certbot/.well-known/acme-challenge
+```
+
+### 15.2 최초 발급을 위한 HTTP 컨테이너 실행
+
+최초 배포에서는 인증서가 아직 없으므로 `compose.https.yaml`을 바로 적용하지 않습니다. 임시 Compose 파일로 ACME Challenge 경로만 Nginx에 연결합니다.
+
+```bash
+cd ~/apps/THE_FIT/infra
+
+BOOTSTRAP=$(mktemp /tmp/the-fit-acme-XXXXXX.yaml)
+
+cat > "$BOOTSTRAP" <<'YAML'
+services:
+  frontend:
+    volumes:
+      - /var/www/certbot/.well-known/acme-challenge:/usr/share/nginx/html/.well-known/acme-challenge:ro
+YAML
+```
+
+메모리 부담을 줄이기 위해 순차적으로 이미지를 빌드하고 컨테이너를 기동합니다.
+
+```bash
+docker compose --env-file .env.prod     -f compose.prod.yaml -f "$BOOTSTRAP"     config --quiet
+
+docker compose --env-file .env.prod     -f compose.prod.yaml -f "$BOOTSTRAP"     build backend
+
+docker compose --env-file .env.prod     -f compose.prod.yaml -f "$BOOTSTRAP"     build frontend
+
+docker compose --env-file .env.prod     -f compose.prod.yaml -f "$BOOTSTRAP"     up -d --no-build
+```
+
+인증서 검증 경로를 확인합니다.
+
+```bash
+echo "the-fit-acme-test" | sudo tee     /var/www/certbot/.well-known/acme-challenge/test.txt
+
+curl -f http://thefit.duckdns.org/.well-known/acme-challenge/test.txt
+```
+
+외부에서도 위 URL의 응답이 `the-fit-acme-test`인지 확인합니다. Vue의 HTML이 반환되면 파일 또는 볼륨 연결을 먼저 점검합니다.
+
+```bash
+sudo rm /var/www/certbot/.well-known/acme-challenge/test.txt
+```
+
+### 15.3 SSL 인증서 발급
+
+```bash
+sudo certbot certonly     --webroot     -w /var/www/certbot     -d thefit.duckdns.org
+```
+
+이메일 주소를 입력하고 이용약관에 동의한 뒤 인증서가 발급되었는지 확인합니다.
+
+```bash
+sudo certbot certificates
+```
+
+| 항목 | 경로 |
+| --- | --- |
+| 인증서 | `/etc/letsencrypt/live/thefit.duckdns.org/fullchain.pem` |
+| 개인 키 | `/etc/letsencrypt/live/thefit.duckdns.org/privkey.pem` |
+
+### 15.4 Nginx HTTPS 적용
+
+`frontend/nginx.https.conf`는 443 포트에서 TLS를 처리하고 일반 HTTP 요청을 HTTPS로 리다이렉트합니다. ACME Challenge 경로는 인증서 발급·갱신을 위해 HTTP 접근을 유지합니다.
+
+`infra/compose.https.yaml`은 443 포트, HTTPS용 Nginx 설정, ACME Challenge 경로와 발급된 인증서 디렉터리를 연결합니다. 인증서는 심볼릭 링크를 사용하므로 `live` 및 `archive`의 해당 도메인 디렉터리를 모두 읽기 전용으로 연결합니다.
+
+```bash
+docker compose --env-file .env.prod     -f compose.prod.yaml -f compose.https.yaml     config --quiet
+
+docker compose --env-file .env.prod     -f compose.prod.yaml -f compose.https.yaml     run --rm --no-deps frontend nginx -t
+```
+
+설정 검증 성공 후 프론트엔드만 재생성합니다.
+
+```bash
+docker compose --env-file .env.prod     -f compose.prod.yaml -f compose.https.yaml     up -d --no-deps --no-build --force-recreate frontend
+```
+
+HTTP 및 HTTPS 응답을 확인한 후 임시 Compose 파일을 정리합니다.
+
+```bash
+curl -I http://thefit.duckdns.org
+curl -I https://thefit.duckdns.org
+
+rm -f "$BOOTSTRAP"
+```
+
+HTTP는 301 리다이렉트, HTTPS는 200 응답을 확인합니다. 프론트엔드 컨테이너 재생성 시 웹 접속이 일시적으로 중단될 수 있습니다.
+
+## 16. SSL 인증서 자동 갱신
+
+Certbot은 인증서 만료를 주기적으로 확인하고 갱신이 필요한 경우 자동으로 갱신합니다. 성공적인 갱신 후 Deploy Hook을 통해 Nginx 설정 검사 및 Reload를 실행합니다.
+
+### 16.1 Timer 활성화
+
+```bash
+sudo systemctl enable --now certbot.timer
+
+systemctl is-enabled certbot.timer
+systemctl is-active certbot.timer
+systemctl list-timers --all certbot.timer
+```
+
+### 16.2 Deploy Hook 설치
+
+```bash
+cd ~/apps/THE_FIT/infra
+
+sudo mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+
+sudo install -m 755 scripts/reload-nginx.sh     /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+```
+
+스크립트는 LF 줄바꿈으로 저장합니다. Git에 파일을 추가하거나 수정하는 것만으로 설치된 Hook이 갱신되지는 않으므로 스크립트 변경 시 설치 명령을 다시 실행합니다.
+
+### 16.3 모의 갱신 테스트
+
+```bash
+sudo certbot renew --dry-run --run-deploy-hooks
+```
+
+정상 결과:
+
+```text
+Congratulations, all simulated renewals succeeded
+```
+
+실제 운영 인증서는 변경하지 않습니다. Nginx 설정 검사 및 Reload 동작을 함께 확인합니다. Nginx가 정상 로그를 stderr로 출력하여 `Hook 'deploy-hook' ran with error output` 메시지가 나타날 수 있으므로 설정 검사 성공 및 Hook 종료 상태도 함께 확인합니다.
+
+인증서 갱신을 위해 80 포트와 ACME Challenge 경로를 유지합니다.
+
+## 17. 운영 배포 및 관리
+
+### 17.1 재배포
+
+PR이 develop에 반영된 이후 웹 서버 EC2에서 실행합니다. 기존 배포 중 직접 생성한 파일 등 미반영 변경사항은 별도 백업하고 충돌 여부를 확인한 뒤 업데이트합니다.
+
+```bash
+cd ~/apps/THE_FIT
+
+git status --short
+git branch --show-current
+git pull --ff-only origin develop
+
+cd infra
+```
+
+운영 Compose 구성을 검증하고 순차적으로 빌드합니다.
+
+```bash
+docker compose --env-file .env.prod     -f compose.prod.yaml -f compose.https.yaml     config --quiet
+
+docker compose --env-file .env.prod     -f compose.prod.yaml -f compose.https.yaml     build backend
+
+docker compose --env-file .env.prod     -f compose.prod.yaml -f compose.https.yaml     build frontend
+```
+
+```bash
+docker compose --env-file .env.prod     -f compose.prod.yaml -f compose.https.yaml     up -d --no-build
+```
+
+HTTPS가 적용된 운영 서버에서는 두 Compose 파일을 항상 함께 지정합니다.
+
+### 17.2 운영 검증
+
+```bash
+docker compose --env-file .env.prod     -f compose.prod.yaml -f compose.https.yaml     ps
+
+docker logs --tail 100 the-fit-backend
+docker logs --tail 50 the-fit-frontend
+
+curl -I http://thefit.duckdns.org
+curl -I https://thefit.duckdns.org
+
+docker stats --no-stream
+free -h
+df -h /
+```
+
+| 검증 항목 | 정상 결과 |
+| --- | --- |
+| MySQL / Redis | healthy |
+| Spring Boot / Nginx | 실행 상태 및 오류 로그 없음 |
+| HTTP | 301 Redirect |
+| HTTPS | 200 OK |
+| 인증서 Timer | enabled, active |
+| 서비스 기능 | 로그인, 상품 및 S3 이미지 조회, 전신 사진 등록, 체형 분석, 가상 피팅, 어울림 분석 |
+
+실제 화면과 기능을 별도로 점검하며, 필요한 경우 운영 DB 마이그레이션 및 이전 데이터 유지 여부를 확인합니다.
+
+### 17.3 운영 트러블슈팅
+
+운영 환경에서 발생한 문제와 해결 과정은 [인프라 트러블슈팅 문서](../docs/infrastructure-troubleshooting.md)를 참고합니다.
+
+### 17.4 데이터 및 보안 관리
+
+- MySQL과 회원 전신 사진은 각각 Docker Named Volume을 유지합니다.
+- 운영 서버에서 `docker compose down -v`를 실행하지 않습니다.
+- 스키마 변경 전 DB 백업을 수행하고 복구 가능 여부를 확인합니다.
+- 실제 `.env.prod`, DuckDNS 인증 토큰, SSL 개인 키, SSH 키 및 AWS 인증 정보를 Git에 등록하지 않습니다.
+- 인증서는 EC2의 `/etc/letsencrypt`에서 관리하며 저장소나 Docker 이미지에 포함하지 않습니다.
+- 운영 배포는 수동으로 진행하고 인증서 갱신만 자동화합니다.
