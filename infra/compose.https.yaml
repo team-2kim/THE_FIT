@@ -1,0 +1,10 @@
+services:
+  frontend:
+    ports:
+      - "443:443"
+
+    volumes:
+      - ../frontend/nginx.https.conf:/etc/nginx/conf.d/default.conf:ro
+      - /var/www/certbot/.well-known/acme-challenge:/usr/share/nginx/html/.well-known/acme-challenge:ro
+      - /etc/letsencrypt/live/thefit.duckdns.org:/etc/letsencrypt/live/thefit.duckdns.org:ro
+      - /etc/letsencrypt/archive/thefit.duckdns.org:/etc/letsencrypt/archive/thefit.duckdns.org:ro
