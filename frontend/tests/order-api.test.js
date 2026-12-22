@@ -4,6 +4,8 @@ import {
     createOrder,
     getOrder,
     getOrderByRequestId,
+    getOrderDelivery,
+    getOrders,
     getOrderStatus,
     previewOrder,
 } from '../src/api/order.js';
@@ -103,4 +105,20 @@ test('order API preserves backend error code and status', async () => {
         () => createOrder({}),
         (error) => error.status === 409 && error.code === 'ORDER_TOTAL_CHANGED',
     );
+});
+
+test('order history filters are encoded and delivery details use member API routes', async () => {
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+        calls.push({ url, options });
+        return new Response(JSON.stringify({ success: true, data: { items: [] } }), {
+            status: 200,
+        });
+    };
+    await getOrders({ page: 2, size: 10, status: 'PAID', startDate: '2026-12-01', endDate: '' });
+    await getOrderDelivery('TF-order/1');
+
+    assert.equal(calls[0].url, '/api/orders?page=2&size=10&status=PAID&startDate=2026-12-01');
+    assert.equal(calls[1].url, '/api/orders/TF-order%2F1/delivery');
+    assert.ok(calls.every(({ options }) => options.headers.Authorization));
 });

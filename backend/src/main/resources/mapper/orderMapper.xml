@@ -332,6 +332,98 @@
         LIMIT 1
     </select>
 
+    <select id="findLatestPaymentStatusByOrderId" resultType="string">
+        SELECT payment_status
+        FROM payments
+        WHERE order_id = #{orderId}
+        ORDER BY payment_id DESC
+        LIMIT 1
+    </select>
+
+    <select id="findHistoryPage" resultType="com.theFit.domain.order.model.dto.OrderHistoryRow">
+        SELECT o.order_id,
+               o.order_number,
+               o.order_type,
+               o.order_status,
+               o.total_product_amount,
+               o.shipping_fee,
+               o.total_amount,
+               o.created_at,
+               o.paid_at,
+               o.payment_expires_at,
+               d.delivery_status,
+               d.carrier,
+               d.tracking_number,
+               d.shipped_at,
+               d.delivered_at
+        FROM orders o
+        LEFT JOIN deliveries d ON d.order_id = o.order_id
+        WHERE o.member_id = #{memberId}
+        <choose>
+            <when test="orderStatus != null">
+                AND o.order_status = #{orderStatus}
+            </when>
+            <when test="deliveryStatus != null">
+                AND d.delivery_status = #{deliveryStatus}
+            </when>
+            <otherwise>
+                AND o.order_status NOT IN ('PAYMENT_FAILED', 'EXPIRED')
+            </otherwise>
+        </choose>
+        <if test="startInclusive != null">
+            AND o.created_at &gt;= #{startInclusive}
+        </if>
+        <if test="endExclusive != null">
+            AND o.created_at &lt; #{endExclusive}
+        </if>
+        ORDER BY o.created_at DESC, o.order_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countHistory" resultType="long">
+        SELECT COUNT(*)
+        FROM orders o
+        LEFT JOIN deliveries d ON d.order_id = o.order_id
+        WHERE o.member_id = #{memberId}
+        <choose>
+            <when test="orderStatus != null">
+                AND o.order_status = #{orderStatus}
+            </when>
+            <when test="deliveryStatus != null">
+                AND d.delivery_status = #{deliveryStatus}
+            </when>
+            <otherwise>
+                AND o.order_status NOT IN ('PAYMENT_FAILED', 'EXPIRED')
+            </otherwise>
+        </choose>
+        <if test="startInclusive != null">
+            AND o.created_at &gt;= #{startInclusive}
+        </if>
+        <if test="endExclusive != null">
+            AND o.created_at &lt; #{endExclusive}
+        </if>
+    </select>
+
+    <select id="findHistoryItemsByOrderIds"
+            resultType="com.theFit.domain.order.model.dto.OrderHistoryItemView">
+        SELECT oi.order_id,
+               po.product_id,
+               oi.product_name,
+               oi.image_url AS image_key,
+               oi.color,
+               oi.size,
+               oi.quantity,
+               oi.unit_price,
+               oi.total_price
+        FROM order_items oi
+        JOIN product_options po ON po.product_option_id = oi.product_option_id
+        WHERE oi.order_id IN
+        <foreach collection="orderIds" item="orderId" open="(" separator="," close=")">
+            #{orderId}
+        </foreach>
+        ORDER BY oi.order_id DESC, oi.order_item_id ASC
+    </select>
+
     <select id="findExpiredOrderIds" resultType="long">
         SELECT order_id
         FROM orders

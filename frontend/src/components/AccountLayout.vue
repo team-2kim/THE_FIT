@@ -9,12 +9,8 @@ const links = [
     { to: '/mypage/addresses', label: '배송지 관리' },
     { to: '/profile', label: '체형 프로필' },
     { to: '/photo', label: '전신사진' },
-    ...(isMock
-        ? [
-              { to: '/orders', label: '주문 내역' },
-              { to: '/fitting/closet', label: '착장 보관함' },
-          ]
-        : []),
+    { to: isMock ? '/orders' : '/mypage/orders', label: '주문 내역' },
+    ...(isMock ? [{ to: '/fitting/closet', label: '착장 보관함' }] : []),
     { to: '/wishlist', label: '찜 상품' },
     { to: '/mypage/withdraw', label: '회원탈퇴' },
 ];

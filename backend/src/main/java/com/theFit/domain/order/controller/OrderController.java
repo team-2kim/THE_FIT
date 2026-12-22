@@ -4,6 +4,8 @@ import com.theFit.domain.order.model.dto.OrderCreateRequest;
 import com.theFit.domain.order.model.dto.OrderCreateResponse;
 import com.theFit.domain.order.model.dto.OrderCreateResult;
 import com.theFit.domain.order.model.dto.OrderDetailResponse;
+import com.theFit.domain.order.model.dto.OrderDeliveryResponse;
+import com.theFit.domain.order.model.dto.OrderHistoryResponse;
 import com.theFit.domain.order.model.dto.OrderPreviewRequest;
 import com.theFit.domain.order.model.dto.OrderPreviewResponse;
 import com.theFit.domain.order.model.dto.OrderStatusResponse;
@@ -31,9 +33,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.regex.Pattern;
+import java.time.LocalDate;
 
 @Validated
 @RestController
@@ -48,6 +52,33 @@ public class OrderController {
     );
 
     private final OrderService orderService;
+
+    @GetMapping
+    @Operation(summary = "주문내역 목록 조회", description = "로그인 회원의 주문을 최신순으로 페이지 조회합니다. 기본 페이지 1, 크기 10(최대 50)이며 기본 목록에서는 결제 실패·만료 주문을 제외하고 status로 명시해 조회할 수 있습니다. status에는 주문 상태 또는 PREPARING/SHIPPING/DELIVERED 배송 상태를 전달합니다. startDate/endDate는 한국 시간 기준 날짜이며 양 끝 날짜를 포함합니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "주문내역 조회 성공", content = @Content(mediaType = "application/json", examples = @ExampleObject(value = """
+                    {"success":true,"data":{"items":[{"orderNumber":"TF-681ad07b11e34f2ba53d2d8543a5eaaa","orderType":"CART","orderStatus":"PAID","totalProductAmount":421040,"shippingFee":0,"totalAmount":421040,"itemCount":4,"totalQuantity":4,"createdAt":"2026-12-22T05:35:00Z","paidAt":"2026-12-22T05:36:26Z","paymentExpiresAt":"2026-12-22T05:45:00Z","deliveryStatus":"PREPARING","items":[{"productId":1,"productName":"상품명","imageUrl":"https://example.com/item.jpg","color":"DEFAULT","size":"M","quantity":1,"unitPrice":64800,"totalPrice":64800}]}],"page":1,"size":10,"totalElements":20,"totalPages":2,"hasNext":true},"error":null}
+                    """))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "페이지, 상태 또는 날짜 범위가 잘못됨"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "미인증 또는 만료된 JWT")
+    })
+    public ResponseEntity<ApiResponse<OrderHistoryResponse>> listOrders(
+            @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "1부터 시작하는 페이지 번호", example = "1")
+            @RequestParam(defaultValue = "1") int page,
+            @Parameter(description = "페이지 크기 (1~50)", example = "10")
+            @RequestParam(defaultValue = "10") int size,
+            @Parameter(description = "OrderStatus 또는 PREPARING/SHIPPING/DELIVERED 배송 상태", example = "PAID")
+            @RequestParam(required = false) String status,
+            @Parameter(description = "조회 시작일, 한국 시간 기준 yyyy-MM-dd", example = "2026-11-01")
+            @RequestParam(required = false) LocalDate startDate,
+            @Parameter(description = "조회 종료일, 한국 시간 기준 yyyy-MM-dd", example = "2026-12-31")
+            @RequestParam(required = false) LocalDate endDate
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(
+                orderService.listOrders(memberId, page, size, status, startDate, endDate)
+        ));
+    }
 
     @PostMapping("/preview")
     @Operation(
@@ -157,7 +188,7 @@ public class OrderController {
                     responseCode = "200",
                     description = "주문 상세 조회 성공",
                     content = @Content(mediaType = "application/json", examples = @ExampleObject(value = """
-                            {"success":true,"data":{"orderId":1,"orderNumber":"TF-681ad07b11e34f2ba53d2d8543a5eaaa","orderType":"CART","orderStatus":"PENDING_PAYMENT","items":[{"orderItemId":1,"productId":1,"productOptionId":256,"productName":"오버핏 셔츠","imageUrl":"https://example.com/shirt.jpg","color":"DEFAULT","size":"M","unitPrice":64800,"quantity":2,"totalPrice":129600,"createdAt":"2026-12-22T05:11:17Z"}],"totalProductAmount":129600,"shippingFee":0,"totalAmount":129600,"recipientName":"홍길동","recipientPhone":"01012345678","postalCode":"06236","address":"서울특별시 강남구 테헤란로 123","addressDetail":"101동 1001호","deliveryRequest":"문 앞에 놓아주세요","paymentExpiresAt":"2026-12-22T05:21:17Z","createdAt":"2026-12-22T05:11:17Z","paidAt":null},"error":null}
+                            {"success":true,"data":{"orderId":1,"orderNumber":"TF-681ad07b11e34f2ba53d2d8543a5eaaa","orderType":"CART","orderStatus":"PAID","items":[{"orderItemId":1,"productId":1,"productOptionId":256,"productName":"오버핏 셔츠","imageUrl":"https://example.com/shirt.jpg","color":"DEFAULT","size":"M","unitPrice":64800,"quantity":2,"totalPrice":129600,"createdAt":"2026-12-22T05:11:17Z"}],"totalProductAmount":129600,"shippingFee":0,"totalAmount":129600,"recipientName":"홍길동","recipientPhone":"01012345678","postalCode":"06236","address":"서울특별시 강남구 테헤란로 123","addressDetail":"101동 1001호","deliveryRequest":"문 앞에 놓아주세요","paymentExpiresAt":"2026-12-22T05:21:17Z","createdAt":"2026-12-22T05:11:17Z","paidAt":"2026-12-22T05:12:00Z","paymentMethod":"카드","paymentStatus":"DONE","deliveryStatus":"PREPARING","carrier":null,"trackingNumber":null,"shippedAt":null,"deliveredAt":null},"error":null}
                             """))
             ),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 주문번호"),
@@ -170,6 +201,22 @@ public class OrderController {
             @NotBlank @Size(max = 64) @PathVariable String orderNumber
     ) {
         return ResponseEntity.ok(ApiResponse.success(orderService.getOrder(memberId, orderNumber)));
+    }
+
+    @GetMapping("/{orderNumber}/delivery")
+    @Operation(summary = "주문 배송현황 조회", description = "본인 주문의 배송 상태와 운송 정보를 조회합니다. 배송 정보가 아직 생성되지 않은 주문은 DELIVERY_NOT_FOUND를 반환합니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "배송현황 조회 성공", content = @Content(mediaType = "application/json", examples = @ExampleObject(value = """
+                    {"success":true,"data":{"orderNumber":"TF-681ad07b11e34f2ba53d2d8543a5eaaa","orderStatus":"PAID","deliveryStatus":"SHIPPING","carrier":"택배사","trackingNumber":"1234567890","shippedAt":"2026-12-22T06:00:00Z","deliveredAt":null},"error":null}
+                    """))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "미인증 또는 만료된 JWT"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "주문이 없거나 본인 주문이 아님, 또는 배송 정보 미생성")
+    })
+    public ResponseEntity<ApiResponse<OrderDeliveryResponse>> getDelivery(
+            @AuthenticationPrincipal Long memberId,
+            @NotBlank @Size(max = 64) @PathVariable String orderNumber
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(orderService.getDelivery(memberId, orderNumber)));
     }
 
     @GetMapping("/{orderNumber}/status")

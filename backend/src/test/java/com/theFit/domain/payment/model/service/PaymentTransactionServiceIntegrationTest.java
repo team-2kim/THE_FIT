@@ -59,11 +59,14 @@ class PaymentTransactionServiceIntegrationTest {
         var paid = paymentTransactions.completeSuccess(start.payment().getPaymentId(), pg);
         assertEquals("PAID", paid.orderStatus().name());
         assertEquals(PaymentStatus.DONE, paid.paymentStatus());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM deliveries WHERE order_id = ?", Integer.class, created.orderId()));
+        assertEquals("PREPARING", jdbc.queryForObject("SELECT delivery_status FROM deliveries WHERE order_id = ?", String.class, created.orderId()));
         assertEquals(reservedStock, f.stock(optionId));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM cart_items WHERE cart_item_id = ?", Integer.class, cartId));
 
         paymentTransactions.completeSuccess(start.payment().getPaymentId(), pg);
         assertEquals(reservedStock, f.stock(optionId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM deliveries WHERE order_id = ?", Integer.class, created.orderId()));
         f.cleanup(memberId, productId);
     }
 

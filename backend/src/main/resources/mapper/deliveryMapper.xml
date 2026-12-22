@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.theFit.domain.order.model.dao.DeliveryDao">
+    <select id="findByOrderId" resultType="com.theFit.domain.order.model.dto.Delivery">
+        SELECT delivery_id, order_id, delivery_status, carrier, tracking_number, shipped_at, delivered_at
+        FROM deliveries
+        WHERE order_id = #{orderId}
+    </select>
+
+    <insert id="insertPreparingIfAbsent">
+        INSERT INTO deliveries (order_id, delivery_status)
+        VALUES (#{orderId}, 'PREPARING')
+        ON DUPLICATE KEY UPDATE delivery_id = delivery_id
+    </insert>
+</mapper>

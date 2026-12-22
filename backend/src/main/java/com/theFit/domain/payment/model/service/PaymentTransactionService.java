@@ -1,6 +1,7 @@
 package com.theFit.domain.payment.model.service;
 
 import com.theFit.domain.order.model.dao.OrderDao;
+import com.theFit.domain.order.model.dao.DeliveryDao;
 import com.theFit.domain.order.model.dto.OrderHeader;
 import com.theFit.domain.order.model.dto.OrderItemView;
 import com.theFit.domain.order.model.dto.OrderStatus;
@@ -27,6 +28,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PaymentTransactionService {
     private final OrderDao orderDao;
+    private final DeliveryDao deliveryDao;
     private final PaymentDao paymentDao;
 
     @Transactional
@@ -155,6 +157,7 @@ public class PaymentTransactionService {
         PaymentRecord payment = paymentDao.findByIdForUpdate(paymentId);
         if (payment == null || order == null) throw new BusinessException(PaymentErrorCode.PAYMENT_ORDER_NOT_FOUND);
         if (payment.getPaymentStatus() == PaymentStatus.DONE && order.getOrderStatus() == OrderStatus.PAID) {
+            deliveryDao.insertPreparingIfAbsent(order.getOrderId());
             return state(order, payment);
         }
         if (payment.getPaymentStatus() != PaymentStatus.PROCESSING && payment.getPaymentStatus() != PaymentStatus.UNKNOWN) {
@@ -174,6 +177,7 @@ public class PaymentTransactionService {
                 || orderDao.markPaid(order.getOrderId()) != 1) {
             throw new BusinessException(PaymentErrorCode.PAYMENT_ORDER_STATE_CONFLICT);
         }
+        deliveryDao.insertPreparingIfAbsent(order.getOrderId());
 
         if (order.getOrderType() == OrderType.CART) {
             List<OrderItemView> items = orderDao.findItemsForUpdate(order.getOrderId()).stream()

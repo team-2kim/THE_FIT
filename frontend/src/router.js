@@ -28,6 +28,16 @@ export const router = createRouter({
         { path: '/mypage', component: view('Account'), meta: { auth: true } },
         { path: '/mypage/edit', component: view('Account'), meta: { auth: true } },
         { path: '/mypage/addresses', component: view('Addresses'), meta: { auth: true } },
+        {
+            path: '/mypage/orders',
+            component: isMock ? view('Commerce') : view('Orders'),
+            meta: { auth: true },
+        },
+        {
+            path: '/mypage/orders/:orderNumber',
+            component: isMock ? view('Commerce') : view('Orders'),
+            meta: { auth: true },
+        },
         { path: '/mypage/withdraw', component: view('Account'), meta: { auth: true } },
         { path: '/admin', component: view('Admin'), meta: adminPreview },
         { path: '/admin/products/new', component: view('ProductEditor'), meta: adminPreview },

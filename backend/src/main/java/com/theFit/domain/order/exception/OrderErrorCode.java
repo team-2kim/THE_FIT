@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 public enum OrderErrorCode implements ErrorCode {
 
     ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "주문을 찾을 수 없습니다."),
+    DELIVERY_NOT_FOUND(HttpStatus.NOT_FOUND, "DELIVERY_NOT_FOUND", "배송 정보가 아직 등록되지 않았습니다."),
     ORDER_CART_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, "ORDER_CART_ITEM_NOT_FOUND", "주문할 장바구니 항목을 찾을 수 없습니다."),
     ORDER_ADDRESS_NOT_FOUND(HttpStatus.NOT_FOUND, "ORDER_ADDRESS_NOT_FOUND", "배송지를 찾을 수 없습니다."),
     ORDER_REQUEST_CONFLICT(HttpStatus.CONFLICT, "ORDER_REQUEST_CONFLICT", "같은 주문 요청 식별자가 다른 요청 내용으로 사용되었습니다."),

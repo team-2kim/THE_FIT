@@ -23,3 +23,15 @@ export function getOrder(orderNumber) {
 export function getOrderStatus(orderNumber) {
     return request(`${orderPath(orderNumber)}/status`);
 }
+
+export function getOrders(filters = {}) {
+    const params = new URLSearchParams(
+        Object.entries(filters).filter(([, value]) => value !== '' && value != null),
+    );
+    const query = params.toString();
+    return request(`/orders${query ? `?${query}` : ''}`);
+}
+
+export function getOrderDelivery(orderNumber) {
+    return request(`${orderPath(orderNumber)}/delivery`);
+}

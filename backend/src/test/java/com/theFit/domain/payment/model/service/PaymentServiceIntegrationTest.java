@@ -142,7 +142,7 @@ class PaymentServiceIntegrationTest {
         var order = orderService.create(memberId, direct(optionId, addressId, 1, 32000)).order();
         int stockAfterOrderReserve = f.stock(optionId);
         var prepared = paymentService.prepare(memberId, null, new PaymentPrepareRequest(order.orderNumber()));
-        String paymentKey = "pay_key_success";
+        String paymentKey = "pay_key_success_" + UUID.randomUUID().toString().replace("-", "");
         when(tossClient.confirm(eq(paymentKey), eq(prepared.orderId()), eq(32000), eq(prepared.paymentRequestId())))
                 .thenReturn(done(paymentKey, prepared.orderId(), 32000));
 
@@ -154,6 +154,11 @@ class PaymentServiceIntegrationTest {
         assertEquals("PAID", result.response().orderStatus().name());
         assertEquals(stockAfterOrderReserve, f.stock(optionId));
         assertEquals("카드", orderService.getOrder(memberId, order.orderNumber()).paymentMethod());
+        assertEquals("DONE", orderService.getOrder(memberId, order.orderNumber()).paymentStatus());
+        assertEquals("PREPARING", jdbc.queryForObject("SELECT delivery_status FROM deliveries WHERE order_id = ?",
+                String.class, order.orderId()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM deliveries WHERE order_id = ?",
+                Integer.class, order.orderId()));
         verify(tossClient, times(1)).confirm(eq(paymentKey), eq(prepared.orderId()), eq(32000), eq(prepared.paymentRequestId()));
         f.cleanup(memberId, productId);
     }
@@ -179,6 +184,8 @@ class PaymentServiceIntegrationTest {
         assertEquals(PaymentStatus.UNKNOWN, result.response().paymentStatus());
         assertEquals("PAYMENT_PROCESSING", result.response().orderStatus().name());
         assertEquals(3, f.stock(optionId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM deliveries WHERE order_id = ?",
+                Integer.class, order.orderId()));
         when(tossClient.findByOrderId(prepared.orderId())).thenReturn(done(paymentKey, prepared.orderId(), 15000));
 
         Long paymentId = jdbc.queryForObject("SELECT payment_id FROM payments WHERE pg_order_id = ?", Long.class,
@@ -190,6 +197,8 @@ class PaymentServiceIntegrationTest {
         assertEquals("DONE", jdbc.queryForObject("SELECT payment_status FROM payments WHERE payment_id = ?", String.class,
                 paymentId));
         assertEquals(3, f.stock(optionId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM deliveries WHERE order_id = ?",
+                Integer.class, order.orderId()));
         f.cleanup(memberId, productId);
     }
 
@@ -231,6 +240,8 @@ class PaymentServiceIntegrationTest {
         verify(tossClient, times(2)).confirm(eq(paymentKey), eq(prepared.orderId()), eq(421040),
                 eq(prepared.paymentRequestId()));
         assertEquals(4, f.stock(optionId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM deliveries WHERE order_id = ?",
+                Integer.class, order.orderId()));
         f.cleanup(memberId, productId);
     }
 

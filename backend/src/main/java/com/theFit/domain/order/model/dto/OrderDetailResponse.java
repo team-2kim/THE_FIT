@@ -21,6 +21,12 @@ public record OrderDetailResponse(
         Instant paymentExpiresAt,
         Instant createdAt,
         Instant paidAt,
-        String paymentMethod
+        String paymentMethod,
+        String paymentStatus,
+        DeliveryStatus deliveryStatus,
+        String carrier,
+        String trackingNumber,
+        Instant shippedAt,
+        Instant deliveredAt
 ) {
 }
