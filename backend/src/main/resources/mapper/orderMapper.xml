@@ -275,6 +275,27 @@
           AND order_number = #{orderNumber}
     </select>
 
+    <select id="findByMemberAndOrderNumberForUpdate" resultType="com.theFit.domain.order.model.dto.OrderHeader">
+        SELECT <include refid="orderHeaderColumns"/>
+        FROM orders
+        WHERE member_id = #{memberId}
+          AND order_number = #{orderNumber}
+        FOR UPDATE
+    </select>
+
+    <select id="findByOrderNumber" resultType="com.theFit.domain.order.model.dto.OrderHeader">
+        SELECT <include refid="orderHeaderColumns"/>
+        FROM orders
+        WHERE order_number = #{orderNumber}
+    </select>
+
+    <select id="findByOrderNumberForUpdate" resultType="com.theFit.domain.order.model.dto.OrderHeader">
+        SELECT <include refid="orderHeaderColumns"/>
+        FROM orders
+        WHERE order_number = #{orderNumber}
+        FOR UPDATE
+    </select>
+
     <select id="findStatusByMemberAndOrderNumber"
             resultType="com.theFit.domain.order.model.dto.OrderStatusRow">
         SELECT order_number, order_status, total_amount, payment_expires_at, paid_at
@@ -302,6 +323,15 @@
         ORDER BY oi.order_item_id ASC
     </select>
 
+    <select id="findSuccessfulPaymentMethodByOrderId" resultType="string">
+        SELECT payment_method
+        FROM payments
+        WHERE order_id = #{orderId}
+          AND payment_status = 'DONE'
+        ORDER BY payment_id DESC
+        LIMIT 1
+    </select>
+
     <select id="findExpiredOrderIds" resultType="long">
         SELECT order_id
         FROM orders
@@ -326,5 +356,28 @@
           AND order_status = 'PENDING_PAYMENT'
           AND payment_expires_at &gt; CURRENT_TIMESTAMP
     </update>
+
+    <update id="markPaid">
+        UPDATE orders
+        SET order_status = 'PAID', paid_at = CURRENT_TIMESTAMP
+        WHERE order_id = #{orderId}
+          AND order_status = 'PAYMENT_PROCESSING'
+    </update>
+
+    <update id="markPaymentFailed">
+        UPDATE orders
+        SET order_status = 'PAYMENT_FAILED'
+        WHERE order_id = #{orderId}
+          AND order_status = 'PAYMENT_PROCESSING'
+    </update>
+
+    <!-- 결제 뒤 수량이 달라졌거나 삭제·재등록된 장바구니 항목은 보존합니다. -->
+    <delete id="deleteCartItemIfOrderSnapshotMatches">
+        DELETE FROM cart_items
+        WHERE member_id = #{memberId}
+          AND cart_item_id = #{cartItemId}
+          AND product_option_id = #{productOptionId}
+          AND quantity = #{quantity}
+    </delete>
 
 </mapper>

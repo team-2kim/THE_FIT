@@ -73,6 +73,11 @@ public class SecurityConfig {
                                 "/api/auth/login"
                         ).permitAll()
 
+                        // 결제 모바일 진입은 쿠키 결제 세션을 Controller/Service에서 반드시 검증합니다.
+                        .requestMatchers(HttpMethod.POST, "/api/payments/qr/exchange").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/payments/mobile", "/api/payments/mobile/status").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/prepare", "/api/payments/confirm").permitAll()
+
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/auth/email-availability"

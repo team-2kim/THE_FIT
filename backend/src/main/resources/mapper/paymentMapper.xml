@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.theFit.domain.payment.model.dao.PaymentDao">
+    <sql id="paymentRecordColumns">
+        pay.payment_id, pay.order_id, ord.member_id, ord.order_number, ord.order_type,
+        ord.order_status, ord.payment_expires_at, ord.total_amount AS order_amount,
+        pay.payment_request_id, pay.pg_order_id, pay.payment_provider, pay.payment_key,
+        pay.payment_method, pay.amount, pay.payment_status, pay.reconciliation_attempts,
+        pay.requested_at, pay.approved_at
+    </sql>
+    <select id="findByPgOrderId" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
+        SELECT <include refid="paymentRecordColumns"/>
+        FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
+        WHERE pay.pg_order_id = #{pgOrderId}
+    </select>
+    <select id="findById" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
+        SELECT <include refid="paymentRecordColumns"/>
+        FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
+        WHERE pay.payment_id = #{paymentId}
+    </select>
+    <select id="findByIdForUpdate" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
+        SELECT <include refid="paymentRecordColumns"/>
+        FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
+        WHERE pay.payment_id = #{paymentId}
+        FOR UPDATE
+    </select>
+    <select id="findActiveByOrderIdForUpdate" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
+        SELECT <include refid="paymentRecordColumns"/>
+        FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
+        WHERE pay.order_id = #{orderId}
+          AND pay.payment_status IN ('READY', 'PROCESSING', 'UNKNOWN')
+        ORDER BY pay.payment_id DESC
+        LIMIT 1 FOR UPDATE
+    </select>
+    <select id="findLatestByOrderId" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
+        SELECT <include refid="paymentRecordColumns"/>
+        FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
+        WHERE pay.order_id = #{orderId}
+        ORDER BY pay.payment_id DESC LIMIT 1
+    </select>
+    <select id="findByPaymentKey" resultType="com.theFit.domain.payment.model.dto.PaymentRecord">
+        SELECT <include refid="paymentRecordColumns"/>
+        FROM payments pay JOIN orders ord ON ord.order_id = pay.order_id
+        WHERE pay.payment_provider = 'TOSS' AND pay.payment_key = #{paymentKey}
+    </select>
+    <insert id="insert" useGeneratedKeys="true" keyProperty="payment.paymentId" keyColumn="payment_id">
+        INSERT INTO payments (order_id, payment_request_id, pg_order_id, payment_provider, amount, payment_status)
+        VALUES (#{payment.orderId}, #{payment.paymentRequestId}, #{payment.pgOrderId}, 'TOSS', #{payment.amount}, 'READY')
+    </insert>
+    <update id="markProcessing">
+        UPDATE payments SET payment_status = 'PROCESSING', payment_key = #{paymentKey},
+            failure_code = NULL, failure_message = NULL
+        WHERE payment_id = #{paymentId} AND payment_status = 'READY'
+    </update>
+    <update id="markUnknown">
+        UPDATE payments SET payment_status = 'UNKNOWN', reconciliation_attempts = reconciliation_attempts + 1
+        WHERE payment_id = #{paymentId} AND payment_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+    <update id="markDone">
+        UPDATE payments SET payment_status = 'DONE', payment_method = #{method}, approved_at = #{approvedAt},
+            failure_code = NULL, failure_message = NULL
+        WHERE payment_id = #{paymentId} AND payment_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+    <update id="markFailed">
+        UPDATE payments SET payment_status = 'FAILED', failure_code = #{code}, failure_message = #{message},
+            failed_at = CURRENT_TIMESTAMP
+        WHERE payment_id = #{paymentId} AND payment_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+    <update id="incrementReconciliationAttempts">
+        UPDATE payments SET reconciliation_attempts = reconciliation_attempts + 1
+        WHERE payment_id = #{paymentId} AND payment_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+    <update id="touchManualReview">
+        UPDATE payments SET updated_at = CURRENT_TIMESTAMP
+        WHERE payment_id = #{paymentId} AND payment_status IN ('PROCESSING', 'UNKNOWN')
+    </update>
+    <update id="markReadyExpiredForOrder">
+        UPDATE payments SET payment_status = 'EXPIRED'
+        WHERE order_id = #{orderId} AND payment_status = 'READY'
+    </update>
+    <select id="findReconciliationCandidates" resultType="long">
+        SELECT payment_id FROM payments
+        WHERE payment_status IN ('PROCESSING', 'UNKNOWN')
+          AND updated_at &lt;= TIMESTAMPADD(SECOND, -#{staleSeconds}, CURRENT_TIMESTAMP)
+          AND reconciliation_attempts &lt; #{maxAttempts}
+        ORDER BY updated_at ASC, payment_id ASC LIMIT #{limit}
+    </select>
+    <select id="findManualReviewIds" resultType="long">
+        SELECT payment_id FROM payments
+        WHERE payment_status IN ('PROCESSING', 'UNKNOWN')
+          AND reconciliation_attempts &gt;= #{maxAttempts}
+          AND updated_at &lt;= TIMESTAMPADD(SECOND, -#{staleSeconds}, CURRENT_TIMESTAMP)
+        ORDER BY updated_at ASC, payment_id ASC LIMIT #{limit}
+    </select>
+</mapper>

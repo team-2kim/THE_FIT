@@ -20,6 +20,7 @@ public record OrderDetailResponse(
         String deliveryRequest,
         Instant paymentExpiresAt,
         Instant createdAt,
-        Instant paidAt
+        Instant paidAt,
+        String paymentMethod
 ) {
 }

@@ -5,6 +5,7 @@ import com.theFit.domain.order.model.dao.OrderDao;
 import com.theFit.domain.order.model.dto.OrderHeader;
 import com.theFit.domain.order.model.dto.OrderItemView;
 import com.theFit.domain.order.model.dto.OrderStatus;
+import com.theFit.domain.payment.model.dao.PaymentDao;
 import com.theFit.global.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import java.util.List;
 public class OrderExpirationService {
 
     private final OrderDao orderDao;
+    private final PaymentDao paymentDao;
 
     /**
      * Expires one order in an independent transaction. The order row serializes this work
@@ -32,6 +34,7 @@ public class OrderExpirationService {
                 .sorted(Comparator.comparing(OrderItemView::getProductOptionId))
                 .toList();
         if (orderDao.markExpired(orderId) != 1) return false;
+        paymentDao.markReadyExpiredForOrder(orderId);
 
         for (OrderItemView item : items) {
             int updated = orderDao.incrementOptionStockIfSafe(

@@ -233,7 +233,8 @@ public class OrderServiceImpl implements OrderService {
                 order.getDeliveryRequest(),
                 OrderUtcTime.fromDatabaseUtc(order.getPaymentExpiresAt()),
                 OrderUtcTime.fromDatabaseUtc(order.getCreatedAt()),
-                OrderUtcTime.fromDatabaseUtc(order.getPaidAt())
+                OrderUtcTime.fromDatabaseUtc(order.getPaidAt()),
+                orderDao.findSuccessfulPaymentMethodByOrderId(order.getOrderId())
         );
     }
 
