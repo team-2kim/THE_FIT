@@ -89,6 +89,27 @@ public class TossPaymentClient {
         }
     }
 
+    public TossPaymentResponse cancel(String paymentKey, String cancelReason, String idempotencyKey) {
+        requireTestSecret();
+        var uri = TossPaymentApi.uri("/v1/payments/{paymentKey}/cancel", paymentKey);
+        try {
+            ResponseEntity<byte[]> response = tossPaymentRestClient.post()
+                    .uri(uri)
+                    .header("Authorization", basicAuthorization())
+                    .header("Idempotency-Key", idempotencyKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(new CancelBody(cancelReason))
+                    .retrieve()
+                    .toEntity(byte[].class);
+            return decodeResponse("cancel", "POST", uri, response);
+        } catch (RestClientResponseException exception) {
+            throw translate("cancel", "POST", uri, exception);
+        } catch (RestClientException exception) {
+            throw transportFailure("cancel", "POST", uri, exception);
+        }
+    }
+
     private TossProviderException translate(String operation, String method, URI uri,
                                             RestClientResponseException exception) {
         HttpStatusCode status = exception.getStatusCode();
@@ -214,5 +235,8 @@ public class TossPaymentClient {
     }
 
     private record ConfirmBody(String paymentKey, String orderId, int amount) {
+    }
+
+    private record CancelBody(String cancelReason) {
     }
 }

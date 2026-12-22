@@ -4,6 +4,7 @@ import com.theFit.domain.cart.exception.CartErrorCode;
 import com.theFit.domain.order.exception.OrderErrorCode;
 import com.theFit.domain.order.model.dao.OrderDao;
 import com.theFit.domain.order.model.dao.DeliveryDao;
+import com.theFit.domain.order.model.dao.OrderCancellationDao;
 import com.theFit.domain.order.model.dto.OrderAddressSnapshot;
 import com.theFit.domain.order.model.dto.OrderAmounts;
 import com.theFit.domain.order.model.dto.OrderCartLine;
@@ -13,6 +14,8 @@ import com.theFit.domain.order.model.dto.OrderCreateResult;
 import com.theFit.domain.order.model.dto.OrderDetailItemResponse;
 import com.theFit.domain.order.model.dto.OrderDetailResponse;
 import com.theFit.domain.order.model.dto.OrderHeader;
+import com.theFit.domain.order.model.dto.OrderCancellation;
+import com.theFit.domain.order.model.dto.CancellationStatus;
 import com.theFit.domain.order.model.dto.Delivery;
 import com.theFit.domain.order.model.dto.DeliveryStatus;
 import com.theFit.domain.order.model.dto.OrderDeliveryResponse;
@@ -68,6 +71,7 @@ public class OrderServiceImpl implements OrderService {
 
     private final OrderDao orderDao;
     private final DeliveryDao deliveryDao;
+    private final OrderCancellationDao cancellationDao;
     private final MemberDao memberDao;
     private final ProductImageService productImageService;
     private final OrderPricingPolicy pricingPolicy;
@@ -232,6 +236,11 @@ public class OrderServiceImpl implements OrderService {
                 ))
                 .toList();
         Delivery delivery = deliveryDao.findByOrderId(order.getOrderId());
+        OrderCancellation cancellation = cancellationDao.findLatestByOrder(order.getOrderId());
+        String paymentStatus = orderDao.findLatestPaymentStatusByOrderId(order.getOrderId());
+        String unavailableReason = cancelUnavailableReason(order.getOrderStatus(), paymentStatus,
+                delivery == null ? null : delivery.getDeliveryStatus(),
+                cancellation == null ? null : cancellation.getCancellationStatus());
         return new OrderDetailResponse(
                 order.getOrderId(),
                 order.getOrderNumber(),
@@ -256,7 +265,13 @@ public class OrderServiceImpl implements OrderService {
                 delivery == null ? null : delivery.getCarrier(),
                 delivery == null ? null : delivery.getTrackingNumber(),
                 delivery == null ? null : OrderUtcTime.fromDatabaseUtc(delivery.getShippedAt()),
-                delivery == null ? null : OrderUtcTime.fromDatabaseUtc(delivery.getDeliveredAt())
+                delivery == null ? null : OrderUtcTime.fromDatabaseUtc(delivery.getDeliveredAt()),
+                unavailableReason == null,
+                cancellation == null ? null : cancellation.getCancellationStatus(),
+                cancellation == null ? null : OrderUtcTime.fromDatabaseUtc(cancellation.getCompletedAt()),
+                cancellation == null ? null : cancellation.getCancelAmount(),
+                cancellation == null ? null : cancellation.getCancellationReason(),
+                unavailableReason
         );
     }
 
@@ -329,7 +344,13 @@ public class OrderServiceImpl implements OrderService {
                     row.getShippingFee(), row.getTotalAmount(), orderItems.size(),
                     orderItems.stream().mapToLong(item -> item.quantity() == null ? 0 : item.quantity()).sum(),
                     OrderUtcTime.fromDatabaseUtc(row.getCreatedAt()), OrderUtcTime.fromDatabaseUtc(row.getPaidAt()),
-                    OrderUtcTime.fromDatabaseUtc(row.getPaymentExpiresAt()), row.getDeliveryStatus(), orderItems
+                    OrderUtcTime.fromDatabaseUtc(row.getPaymentExpiresAt()), row.getDeliveryStatus(), orderItems,
+                    cancelUnavailableReason(row.getOrderStatus(), row.getPaymentStatus(), row.getDeliveryStatus(),
+                            row.getCancellationStatus()) == null,
+                    row.getCancellationStatus(), OrderUtcTime.fromDatabaseUtc(row.getCanceledAt()),
+                    row.getCancelAmount(), row.getCancelReason(),
+                    cancelUnavailableReason(row.getOrderStatus(), row.getPaymentStatus(), row.getDeliveryStatus(),
+                            row.getCancellationStatus())
             );
         }).toList();
         int totalPages = total == 0 ? 0 : (int) ((total + size - 1) / size);
@@ -538,6 +559,22 @@ public class OrderServiceImpl implements OrderService {
         String normalized = value.trim();
         if (normalized.length() > 255) throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         return normalized;
+    }
+
+    private String cancelUnavailableReason(OrderStatus orderStatus, String paymentStatus,
+                                           DeliveryStatus deliveryStatus, CancellationStatus cancellationStatus) {
+        if (cancellationStatus == CancellationStatus.PROCESSING || cancellationStatus == CancellationStatus.UNKNOWN) {
+            return "취소 결과를 확인하고 있습니다.";
+        }
+        if (orderStatus == OrderStatus.PENDING_PAYMENT) return null;
+        if (orderStatus == OrderStatus.PAID && "DONE".equals(paymentStatus)
+                && deliveryStatus == DeliveryStatus.PREPARING) return null;
+        if (orderStatus == OrderStatus.CANCEL_PENDING) return "취소 결과를 확인하고 있습니다.";
+        if (orderStatus == OrderStatus.CANCELED) return "이미 취소된 주문입니다.";
+        if (deliveryStatus == DeliveryStatus.SHIPPING || deliveryStatus == DeliveryStatus.DELIVERED
+                || deliveryStatus == DeliveryStatus.CANCELED) return "배송이 시작되었거나 취소가 완료된 주문입니다.";
+        if (orderStatus == OrderStatus.PAYMENT_PROCESSING) return "결제 결과 확인 중에는 주문을 취소할 수 없습니다.";
+        return "현재 주문 상태에서는 취소할 수 없습니다.";
     }
 
     private void requireMember(Long memberId) {
