@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue';
+import { computed, ref, onMounted, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useShop } from './store.js';
 import { isMock } from './api/index.js';
@@ -10,8 +10,9 @@ const s = useShop(),
 const ready = ref(false),
     failure = ref(''),
     q = ref('');
+const isPaymentFlow = computed(() => Boolean(route.meta.paymentFlow));
 function guard() {
-    if (!ready.value) return;
+    if (!ready.value || isPaymentFlow.value) return;
     if (route.meta.preview && !isMock) {
         router.replace('/403');
         return;
@@ -23,6 +24,10 @@ function guard() {
 watch(() => route.fullPath, guard);
 watch(() => s.member, guard);
 async function init() {
+    if (isPaymentFlow.value) {
+        ready.value = true;
+        return;
+    }
     failure.value = '';
     try {
         await s.init();
@@ -33,6 +38,12 @@ async function init() {
     }
 }
 onMounted(init);
+watch(isPaymentFlow, (isPayment, wasPayment) => {
+    if (wasPayment && !isPayment) {
+        ready.value = false;
+        void init();
+    }
+});
 function search() {
     router.push({ path: '/products', query: { q: q.value } });
 }
@@ -42,10 +53,10 @@ async function logout() {
 }
 </script>
 <template>
-    <div v-if="isMock" class="demo-banner">
+    <div v-if="isMock && !isPaymentFlow" class="demo-banner">
         THE FIT · MVP 1 개발 모드 — 실제 인증 및 AI 분석 미연동
     </div>
-    <header id="app-header">
+    <header v-if="!isPaymentFlow" id="app-header">
         <div class="container header-main">
             <RouterLink class="logo" to="/">THE FIT.</RouterLink>
             <form class="header-search" @submit.prevent="search">
@@ -95,29 +106,32 @@ async function logout() {
             </nav>
         </div>
     </header>
-    <main id="app">
-        <div v-if="failure" class="empty-state">
-            <p>{{ failure }}</p>
-            <button class="btn" @click="init">재시도</button>
-        </div>
-        <div v-else-if="!ready" class="loading">
-            <span class="spinner"></span>
-            <p>불러오는 중</p>
-        </div>
-        <RouterView
-            v-else-if="
-                (!route.meta.preview || isMock) &&
-                ((!route.meta.auth && !route.meta.admin) ||
-                    (s.member && (!route.meta.admin || s.member.role === 'ADMIN')))
-            "
-            v-slot="{ Component }"
-        >
-            <KeepAlive include="Catalog" :max="1">
-                <component :is="Component" :key="route.path" />
-            </KeepAlive>
-        </RouterView>
+    <main id="app" :class="{ 'payment-flow-app': isPaymentFlow }">
+        <RouterView v-if="isPaymentFlow" />
+        <template v-else>
+            <div v-if="failure" class="empty-state">
+                <p>{{ failure }}</p>
+                <button class="btn" @click="init">재시도</button>
+            </div>
+            <div v-else-if="!ready" class="loading">
+                <span class="spinner"></span>
+                <p>불러오는 중</p>
+            </div>
+            <RouterView
+                v-else-if="
+                    (!route.meta.preview || isMock) &&
+                    ((!route.meta.auth && !route.meta.admin) ||
+                        (s.member && (!route.meta.admin || s.member.role === 'ADMIN')))
+                "
+                v-slot="{ Component }"
+            >
+                <KeepAlive include="Catalog" :max="1">
+                    <component :is="Component" :key="route.path" />
+                </KeepAlive>
+            </RouterView>
+        </template>
     </main>
-    <footer id="app-footer">
+    <footer v-if="!isPaymentFlow" id="app-footer">
         <div class="container footer-inner">
             <div>
                 <RouterLink class="logo" to="/">THE FIT.</RouterLink>
