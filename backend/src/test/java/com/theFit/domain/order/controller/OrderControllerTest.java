@@ -7,6 +7,9 @@ import com.theFit.domain.order.model.dto.OrderCreateResponse;
 import com.theFit.domain.order.model.dto.OrderCreateResult;
 import com.theFit.domain.order.model.dto.OrderDetailResponse;
 import com.theFit.domain.order.model.dto.OrderDetailItemResponse;
+import com.theFit.domain.order.model.dto.OrderDeliveryResponse;
+import com.theFit.domain.order.model.dto.OrderHistoryResponse;
+import com.theFit.domain.order.model.dto.DeliveryStatus;
 import com.theFit.domain.order.model.dto.OrderPreviewRequest;
 import com.theFit.domain.order.model.dto.OrderPreviewResponse;
 import com.theFit.domain.order.model.dto.OrderStatus;
@@ -67,6 +70,11 @@ class OrderControllerTest {
                         .content("{\"orderType\":\"DIRECT\",\"items\":[{\"productOptionId\":1,\"quantity\":1}]}"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+        mockMvc.perform(get("/api/orders"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+        mockMvc.perform(get("/api/orders/{orderNumber}/delivery", ORDER_NUMBER))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(orderService);
     }
 
@@ -86,7 +94,7 @@ class OrderControllerTest {
                         "DEFAULT", "M", 64000, 1, 64000, CREATED_AT)),
                 64000, 0, 64000,
                 "홍길동", "01012345678", "01234", "서울 주소", "101호", null,
-                EXPIRES_AT, CREATED_AT, null, null
+                EXPIRES_AT, CREATED_AT, null, null, null, null, null, null, null, null
         ));
         when(orderService.getStatus(MEMBER_ID, ORDER_NUMBER)).thenReturn(new OrderStatusResponse(
                 ORDER_NUMBER, OrderStatus.PENDING_PAYMENT, 64000,
@@ -150,6 +158,34 @@ class OrderControllerTest {
     }
 
     @Test
+    @DisplayName("회원 주문내역과 배송현황 조회는 로그인 회원 범위로 반환")
+    void listAndDeliveryEndpointsRequireAuthenticatedMember() throws Exception {
+        String token = authenticatedToken();
+        when(orderService.listOrders(eq(MEMBER_ID), eq(1), eq(10), eq("PAID"), isNull(), isNull()))
+                .thenReturn(new OrderHistoryResponse(List.of(), 1, 10, 0, 0, false));
+        when(orderService.getDelivery(MEMBER_ID, ORDER_NUMBER)).thenReturn(new OrderDeliveryResponse(
+                ORDER_NUMBER, OrderStatus.PAID, DeliveryStatus.PREPARING, null, null, null, null
+        ));
+        when(orderService.listOrders(eq(MEMBER_ID), eq(0), eq(10), isNull(), isNull(), isNull()))
+                .thenThrow(new BusinessException(com.theFit.global.exception.CommonErrorCode.INVALID_INPUT));
+
+        mockMvc.perform(get("/api/orders?page=1&size=10&status=PAID")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(0))
+                .andExpect(jsonPath("$.data.items").isArray());
+        mockMvc.perform(get("/api/orders/{orderNumber}/delivery", ORDER_NUMBER)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deliveryStatus").value("PREPARING"));
+        verify(orderService).listOrders(MEMBER_ID, 1, 10, "PAID", null, null);
+
+        mockMvc.perform(get("/api/orders?page=0")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("주문 요청 ID 조회는 UUID 형식만 허용하고 비회원은 차단")
     void requestIdLookupValidatesUuidAndRequiresAuthentication() throws Exception {
         String validId = "a4a0d74c-0b8d-4a72-98f3-087b0686b584";
@@ -182,7 +218,7 @@ class OrderControllerTest {
     }
 
     @Test
-    @DisplayName("Swagger에는 주문 API 다섯 개와 JWT 보안 설정이 기록")
+    @DisplayName("Swagger에는 주문 및 배송 조회 API와 JWT 보안 설정이 기록")
     void swaggerDocumentsOrderEndpoints() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -190,6 +226,8 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.paths['/api/orders'].post.summary").value("주문 생성 및 재고 확보"))
                 .andExpect(jsonPath("$.paths['/api/orders'].post.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/orders/{orderNumber}'].get.summary").value("주문 상세 조회"))
+                .andExpect(jsonPath("$.paths['/api/orders'].get.summary").value("주문내역 목록 조회"))
+                .andExpect(jsonPath("$.paths['/api/orders/{orderNumber}/delivery'].get.summary").value("주문 배송현황 조회"))
                 .andExpect(jsonPath("$.paths['/api/orders/{orderNumber}/status'].get.summary").value("주문 상태 조회"))
                 .andExpect(jsonPath("$.paths['/api/orders/requests/{orderRequestId}'].get.summary")
                         .value("요청 식별자로 주문 조회"));
