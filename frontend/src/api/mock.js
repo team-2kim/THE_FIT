@@ -3,6 +3,7 @@ import categories from '../mocks/categories.js';
 import styles from '../mocks/styles.js';
 import { filterProducts, validAnswers, withMockDefaultOption } from './domain.js';
 import questions from '../mocks/questions.js';
+import { normalizeAddressPhone } from '../address-domain.js';
 const key = 'the-fit-mvp1-v1';
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const now = () => new Date().toISOString();
@@ -56,6 +57,20 @@ const session = (id) => {
     if (id) sessionStorage.setItem(key, id);
     else sessionStorage.removeItem(key);
 };
+const addressRows = new Map();
+let nextMockAddressId = 1;
+const currentAddressRows = () => {
+    const m = auth();
+    if (!addressRows.has(m.memberId)) addressRows.set(m.memberId, []);
+    return addressRows.get(m.memberId);
+};
+const addressView = ({ createdOrder, memberId, ...address }) => address;
+const orderedAddressRows = (rows) =>
+    [...rows].sort(
+        (first, second) =>
+            Number(Boolean(second.isDefault)) - Number(Boolean(first.isDefault)) ||
+            second.createdOrder - first.createdOrder,
+    );
 // 실제 비밀번호나 개인 사진 원본은 저장하지 않는 데모입니다. 로그인은 테스트용 입력만 확인합니다.
 let photoUrls = {};
 const activePhoto = () => {
@@ -105,6 +120,75 @@ export const mock = {
         save();
         return clone(m);
     },
+    async getAddresses() {
+        return clone(orderedAddressRows(currentAddressRows()).map(addressView));
+    },
+    async getAddress(addressId) {
+        const address = currentAddressRows().find((item) => item.addressId === Number(addressId));
+        if (!address) fail('배송지를 찾을 수 없습니다.');
+        return clone(addressView(address));
+    },
+    async createAddress(data) {
+        const m = auth();
+        const rows = currentAddressRows();
+        const isDefault = rows.length === 0 || data.isDefault === true;
+        if (isDefault) rows.forEach((item) => (item.isDefault = false));
+        const address = {
+            addressId: nextMockAddressId++,
+            addressName: data.addressName.trim(),
+            recipientName: data.recipientName.trim(),
+            recipientPhone: normalizeAddressPhone(data.recipientPhone),
+            postalCode: data.postalCode.trim(),
+            address: data.address.trim(),
+            addressDetail: data.addressDetail?.trim() || null,
+            isDefault,
+            memberId: m.memberId,
+            createdOrder: Date.now() + nextMockAddressId,
+        };
+        rows.push(address);
+        return clone(addressView(address));
+    },
+    async updateAddress(addressId, data) {
+        const address = currentAddressRows().find((item) => item.addressId === Number(addressId));
+        if (!address) fail('배송지를 찾을 수 없습니다.');
+        if (data.isDefault === false && address.isDefault) {
+            fail('기본 배송지는 다른 배송지를 기본 배송지로 지정한 뒤 해제할 수 있습니다.');
+        }
+        for (const field of ['addressName', 'recipientName', 'postalCode', 'address']) {
+            if (Object.hasOwn(data, field)) address[field] = data[field].trim();
+        }
+        if (Object.hasOwn(data, 'recipientPhone')) {
+            address.recipientPhone = normalizeAddressPhone(data.recipientPhone);
+        }
+        if (Object.hasOwn(data, 'addressDetail')) {
+            address.addressDetail = data.addressDetail?.trim() || null;
+        }
+        if (data.isDefault === true) {
+            currentAddressRows().forEach(
+                (item) => (item.isDefault = item.addressId === address.addressId),
+            );
+        }
+        return clone(addressView(address));
+    },
+    async deleteAddress(addressId) {
+        const rows = currentAddressRows();
+        const index = rows.findIndex((item) => item.addressId === Number(addressId));
+        if (index < 0) fail('배송지를 찾을 수 없습니다.');
+        const [removed] = rows.splice(index, 1);
+        if (removed.isDefault && rows.length) {
+            const latest = [...rows].sort(
+                (first, second) => second.createdOrder - first.createdOrder,
+            )[0];
+            rows.forEach((item) => (item.isDefault = item.addressId === latest.addressId));
+        }
+    },
+    async setDefaultAddress(addressId) {
+        const rows = currentAddressRows();
+        const address = rows.find((item) => item.addressId === Number(addressId));
+        if (!address) fail('배송지를 찾을 수 없습니다.');
+        rows.forEach((item) => (item.isDefault = item.addressId === address.addressId));
+        return clone(addressView(address));
+    },
     async withdraw() {
         const m = auth();
         m.status = 'WITHDRAWN';
@@ -112,6 +196,7 @@ export const mock = {
         delete db.profiles[m.memberId];
         delete db.wishlists[m.memberId];
         delete db.images[m.memberId];
+        addressRows.delete(m.memberId);
         if (photoUrls[m.memberId]) URL.revokeObjectURL(photoUrls[m.memberId]);
         delete photoUrls[m.memberId];
         save();

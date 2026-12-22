@@ -6,6 +6,7 @@ const s = useShop();
 const links = [
     { to: '/mypage', label: '마이페이지' },
     { to: '/mypage/edit', label: '회원정보 수정' },
+    { to: '/mypage/addresses', label: '배송지 관리' },
     { to: '/profile', label: '체형 프로필' },
     { to: '/photo', label: '전신사진' },
     ...(isMock
