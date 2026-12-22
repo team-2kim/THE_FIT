@@ -126,6 +126,52 @@ export const mock = {
     async products(filters) {
         return clone(filterProducts(db.products, filters));
     },
+    async productsPage(filters = {}) {
+        const page = Number(filters.page ?? 1);
+        const size = Number(filters.size ?? 100);
+        const sort = filters.sort || 'new';
+        if (!Number.isInteger(page) || page < 1 || page > 100000) {
+            fail('페이지 번호는 1 이상이어야 합니다.');
+        }
+        if (!Number.isInteger(size) || size < 1 || size > 100) {
+            fail('페이지 크기는 1~100이어야 합니다.');
+        }
+        if (!['new', 'low', 'high'].includes(sort)) {
+            fail('정렬 조건이 올바르지 않습니다.');
+        }
+
+        const selectedCategoryId = Number(filters.categoryId);
+        const selectedCategory = categories.find(
+            (category) => category.categoryId === selectedCategoryId,
+        );
+        const categoryIds = !filters.categoryId
+            ? null
+            : selectedCategory && !selectedCategory.parentCategoryId
+              ? [
+                    selectedCategory.categoryId,
+                    ...categories
+                        .filter((category) => category.parentCategoryId === selectedCategoryId)
+                        .map((category) => category.categoryId),
+                ]
+              : [selectedCategoryId];
+        const filtered = filterProducts(db.products, {
+            ...filters,
+            categoryId: undefined,
+            sort,
+        }).filter((product) => !categoryIds || categoryIds.includes(Number(product.categoryId)));
+        const totalElements = filtered.length;
+        const totalPages = Math.ceil(totalElements / size);
+        const offset = (page - 1) * size;
+
+        return clone({
+            items: filtered.slice(offset, offset + size),
+            page,
+            size,
+            totalElements,
+            totalPages,
+            hasNext: page < totalPages,
+        });
+    },
     async product(id) {
         const p = db.products.find((p) => p.productId === Number(id) && p.status === 'ON_SALE');
         return clone(withMockDefaultOption(p || null));

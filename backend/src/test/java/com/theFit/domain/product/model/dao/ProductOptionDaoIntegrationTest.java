@@ -11,6 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -102,6 +104,87 @@ class ProductOptionDaoIntegrationTest {
                 largeStockProductName, null, null, "new", 1, 100
         )).getFirst();
         assertEquals(4_000_000_000L, withLargeStock.getStockQuantity());
+    }
+
+    @Test
+    void productPageAndCountUseSameFiltersWithoutImageOrOptionMultiplication() {
+        String searchTerm = "페이지 조회 " + UUID.randomUUID();
+        Long firstProductId = insertProduct(searchTerm + " 첫 상품", 1);
+        Long secondProductId = insertProduct(searchTerm + " 두 상품", 1);
+        Long offSaleProductId = insertProduct(searchTerm + " 판매중단", 1);
+        jdbcTemplate.update("UPDATE products SET status = 'OFF_SALE' WHERE product_id = ?", offSaleProductId);
+
+        jdbcTemplate.update(
+                "INSERT INTO product_images (product_id, image_url, display_order) VALUES (?, ?, 0), (?, ?, 1)",
+                firstProductId, "https://example.com/page-main.jpg",
+                firstProductId, "https://example.com/page-detail.jpg"
+        );
+        insertOption(firstProductId, "S", 2, true, 0);
+        insertOption(firstProductId, "M", 3, true, 1);
+        insertOption(secondProductId, "FREE", 1, true, 0);
+
+        Long topCategoryId = jdbcTemplate.queryForObject(
+                "SELECT parent_category_id FROM categories WHERE category_code = 'T_SHIRT'",
+                Long.class
+        );
+        Long styleId = jdbcTemplate.queryForObject(
+                "SELECT style_id FROM styles WHERE style_code = 'BASIC_MINIMAL'",
+                Long.class
+        );
+        ProductSearchRequest firstPageRequest = new ProductSearchRequest(
+                searchTerm, topCategoryId, styleId, "low", 1, 1
+        );
+        ProductSearchRequest secondPageRequest = new ProductSearchRequest(
+                searchTerm, topCategoryId, styleId, "low", 2, 1
+        );
+
+        List<ProductResponse> firstPage = productDao.findProducts(firstPageRequest);
+        List<ProductResponse> secondPage = productDao.findProducts(secondPageRequest);
+
+        assertEquals(2L, productDao.countProducts(firstPageRequest));
+        assertEquals(2L, productDao.countProducts(secondPageRequest));
+        assertEquals(1, firstPage.size());
+        assertEquals(1, secondPage.size());
+        assertEquals(secondProductId, firstPage.getFirst().getProductId());
+        assertEquals(firstProductId, secondPage.getFirst().getProductId());
+        assertEquals(5L, List.of(firstPage, secondPage).stream()
+                .flatMap(List::stream)
+                .filter(product -> product.getProductId().equals(firstProductId))
+                .findFirst()
+                .orElseThrow()
+                .getStockQuantity());
+
+        ProductSearchRequest noMatchRequest = new ProductSearchRequest(
+                searchTerm, topCategoryId, styleId, "new", 1, 24
+        );
+        assertEquals(2L, productDao.countProducts(noMatchRequest));
+        assertEquals(2, productDao.findProducts(noMatchRequest).size());
+    }
+
+    @Test
+    void traversesEveryCurrentOnSaleProductWithoutDuplicatesAcrossPages() {
+        int pageSize = 24;
+        ProductSearchRequest firstRequest = new ProductSearchRequest(
+                null, null, null, "new", 1, pageSize
+        );
+        long totalElements = productDao.countProducts(firstRequest);
+        int totalPages = (int) (totalElements / pageSize
+                + (totalElements % pageSize == 0 ? 0 : 1));
+        Set<Long> productIds = new HashSet<>();
+
+        for (int page = 1; page <= totalPages; page++) {
+            ProductSearchRequest request = new ProductSearchRequest(
+                    null, null, null, "new", page, pageSize
+            );
+            List<ProductResponse> products = productDao.findProducts(request);
+            assertTrue(products.size() <= pageSize);
+            for (ProductResponse product : products) {
+                assertTrue(productIds.add(product.getProductId()),
+                        "상품 ID가 페이지 사이에 중복되었습니다: " + product.getProductId());
+            }
+        }
+
+        assertEquals(totalElements, productIds.size());
     }
 
     private Long insertProduct(String productName, int legacyStockQuantity) {

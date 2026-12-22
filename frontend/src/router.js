@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { resolveCatalogActivation } from './catalog-navigation.js';
 
 const views = import.meta.glob('./views/*.vue');
 const view = (name) => views[`./views/${name}.vue`];
@@ -7,7 +8,11 @@ const adminPreview = { admin: true, preview: true };
 
 export const router = createRouter({
     history: createWebHistory(),
-    scrollBehavior: () => ({ top: 0 }),
+    scrollBehavior: async (to, from, savedPosition) => {
+        const catalogPosition = to.path === '/products' ? savedPosition : null;
+        await resolveCatalogActivation(catalogPosition);
+        return catalogPosition || { top: 0 };
+    },
     routes: [
         { path: '/', component: view('Home') },
         { path: '/products', component: view('Catalog') },

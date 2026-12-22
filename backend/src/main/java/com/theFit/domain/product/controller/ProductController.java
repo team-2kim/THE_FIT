@@ -3,6 +3,7 @@ package com.theFit.domain.product.controller;
 import com.theFit.domain.product.model.dto.ProductResponse;
 import com.theFit.domain.product.model.dto.ProductSearchRequest;
 import com.theFit.domain.product.model.dto.ProductDetailResponse;
+import com.theFit.domain.product.model.dto.ProductPageResponse;
 import com.theFit.domain.product.model.service.ProductService;
 
 import com.theFit.global.response.ApiResponse;
@@ -12,6 +13,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
@@ -47,6 +51,42 @@ public class ProductController {
                         productService.getProducts(request)
                 )
         );
+    }
+
+    @GetMapping("/page")
+    @Operation(
+            summary = "상품 페이지 조회",
+            description = "검색, 정렬 및 필터 조건에 맞는 상품 페이지와 전체 검색 결과 수를 조회합니다. page는 1부터 시작하며 size는 1~100입니다. 품절 상품도 ON_SALE 상태라면 포함됩니다."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "상품 페이지 조회 성공. totalElements는 현재 검색 조건에 맞는 전체 수이며, totalPages는 전체 페이지 수, hasNext는 다음 페이지 존재 여부입니다.",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(implementation = ProductPageResponse.class),
+                            examples = {
+                                    @ExampleObject(
+                                            name = "검색 결과 있음",
+                                            value = """
+                                                    {"success":true,"data":{"items":[{"productId":530,"productName":"헤리티지 하프 집업","price":59800,"stockQuantity":100,"soldOut":false}],"page":1,"size":24,"totalElements":240,"totalPages":10,"hasNext":true}}
+                                                    """
+                                    ),
+                                    @ExampleObject(
+                                            name = "검색 결과 없음",
+                                            value = """
+                                                    {"success":true,"data":{"items":[],"page":1,"size":24,"totalElements":0,"totalPages":0,"hasNext":false}}
+                                                    """
+                                    )
+                            }
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 page, size, sort 또는 필터 입력(INVALID_INPUT)")
+    })
+    public ResponseEntity<ApiResponse<ProductPageResponse>> getProductsPage(
+            @Valid @ModelAttribute ProductSearchRequest request
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(productService.getProductsPage(request)));
     }
 
     @GetMapping("/{productId}")

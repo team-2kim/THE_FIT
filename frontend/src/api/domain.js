@@ -6,13 +6,15 @@ export function filterProducts(items, { categoryId, styleId, q = '', sort = 'new
             (!styleId || p.styleId === Number(styleId)) &&
             p.productName.toLowerCase().includes(q.trim().toLowerCase()),
     );
-    return result.sort((a, b) =>
-        sort === 'low'
-            ? a.price - b.price
-            : sort === 'high'
-              ? b.price - a.price
-              : b.productId - a.productId,
-    );
+    return result.sort((a, b) => {
+        const byPrice =
+            sort === 'low'
+                ? Number(a.price) - Number(b.price)
+                : sort === 'high'
+                  ? Number(b.price) - Number(a.price)
+                  : 0;
+        return byPrice || Number(b.productId) - Number(a.productId);
+    });
 }
 export function getCatalogCategories(categories, categoryId) {
     const selected = categories.find((category) => category.categoryId === Number(categoryId));

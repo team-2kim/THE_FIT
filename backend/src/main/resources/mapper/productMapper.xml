@@ -88,6 +88,26 @@
 
     </sql>
 
+    <!-- 목록 조회와 전체 개수 조회가 같은 검색 조건을 사용합니다. -->
+    <sql id="productSearchConditions">
+        WHERE p.status = 'ON_SALE'
+
+        <if test="q != null">
+            AND p.product_name LIKE #{searchPattern} ESCAPE '!'
+        </if>
+
+        <if test="categoryId != null">
+            AND (
+                p.category_id = #{categoryId}
+                OR c.parent_category_id = #{categoryId}
+            )
+        </if>
+
+        <if test="styleId != null">
+            AND p.style_id = #{styleId}
+        </if>
+    </sql>
+
     <!-- 상품 목록 및 검색 -->
     <select id="findProducts"
             resultMap="productResultMap">
@@ -97,22 +117,7 @@
 
         <include refid="productJoins"/>
 
-        WHERE p.status = 'ON_SALE'
-
-        <if test="q != null">
-            AND p.product_name LIKE #{searchPattern} ESCAPE '!'
-        </if>
-
-        <if test="categoryId != null">
-            AND (
-            p.category_id = #{categoryId}
-            OR c.parent_category_id = #{categoryId}
-            )
-        </if>
-
-        <if test="styleId != null">
-            AND p.style_id = #{styleId}
-        </if>
+        <include refid="productSearchConditions"/>
 
         <choose>
 
@@ -134,6 +139,14 @@
         LIMIT #{size}
         OFFSET #{offset}
 
+    </select>
+
+    <!-- 이미지 및 옵션 재고 JOIN 없이 상품 1개를 한 번만 집계합니다. -->
+    <select id="countProducts" resultType="long">
+        SELECT COUNT(DISTINCT p.product_id)
+        FROM products p
+        JOIN categories c ON c.category_id = p.category_id
+        <include refid="productSearchConditions"/>
     </select>
 
     <!-- 상품 상세 조회 -->

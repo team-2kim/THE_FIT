@@ -985,6 +985,23 @@ input:disabled {
     font-size: 12px;
     color: #777;
 }
+.catalog-page-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 28px 0;
+    color: #666;
+    font-size: 13px;
+    text-align: center;
+}
+.catalog-page-status .spinner {
+    width: 20px;
+    height: 20px;
+}
+.catalog-infinite-sentinel {
+    height: 1px;
+}
 .breadcrumb {
     font-size: 11px;
     color: #777;

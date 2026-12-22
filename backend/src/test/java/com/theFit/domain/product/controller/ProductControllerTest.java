@@ -104,6 +104,51 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.data").isEmpty());
     }
 
+    @Test
+    @DisplayName("페이지 전용 API는 상품과 전체 페이지 정보를 반환")
+    void getProductsPageSuccess() throws Exception {
+        ProductPageResponse page = new ProductPageResponse(
+                List.of(createProduct()), 1, 24, 25, 2, true
+        );
+        when(productService.getProductsPage(any(ProductSearchRequest.class))).thenReturn(page);
+
+        mockMvc.perform(get(URL + "/page")
+                        .param("q", "셔츠")
+                        .param("categoryId", "1")
+                        .param("styleId", "2")
+                        .param("sort", "low")
+                        .param("page", "1")
+                        .param("size", "24"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].productId").value(1))
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.size").value(24))
+                .andExpect(jsonPath("$.data.totalElements").value(25))
+                .andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.hasNext").value(true));
+
+        verify(productService).getProductsPage(new ProductSearchRequest(
+                "셔츠", 1L, 2L, "low", 1, 24
+        ));
+    }
+
+    @Test
+    @DisplayName("잘못된 페이지 요청은 400으로 거절")
+    void invalidProductPageRequest() throws Exception {
+        mockMvc.perform(get(URL + "/page")
+                        .param("page", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+
+        mockMvc.perform(get(URL + "/page")
+                        .param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+
+        verifyNoInteractions(productService);
+    }
+
     private ProductResponse createProduct() {
 
         ProductResponse product = new ProductResponse();
@@ -192,6 +237,8 @@ class ProductControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/products'].get.summary")
                         .value("상품 목록 조회"))
+                .andExpect(jsonPath("$.paths['/api/products/page'].get.summary")
+                        .value("상품 페이지 조회"))
                 .andExpect(jsonPath("$.paths['/api/products/{productId}'].get.summary")
                         .value("상품 상세 조회"))
                 .andExpect(jsonPath("$.components.schemas.ProductResponse.properties.stockQuantity.description")

@@ -8,6 +8,7 @@ import com.theFit.domain.product.model.dto.ProductDetailResponse;
 import com.theFit.domain.product.model.dto.ProductImageResponse;
 import com.theFit.domain.product.model.dto.ProductOption;
 import com.theFit.domain.product.model.dto.ProductOptionResponse;
+import com.theFit.domain.product.model.dto.ProductPageResponse;
 
 import com.theFit.global.exception.BusinessException;
 import com.theFit.global.exception.CommonErrorCode;
@@ -33,20 +34,35 @@ public class ProductServiceImpl implements ProductService {
             ProductSearchRequest request
     ) {
 
-        List<ProductResponse> products =
-                productDao.findProducts(request);
+        return prepareProductList(productDao.findProducts(request));
+    }
 
+    @Override
+    @Transactional(readOnly = true)
+    public ProductPageResponse getProductsPage(ProductSearchRequest request) {
+        List<ProductResponse> products = prepareProductList(productDao.findProducts(request));
+        long totalElements = productDao.countProducts(request);
+        int totalPages = (int) (totalElements / request.size()
+                + (totalElements % request.size() == 0 ? 0 : 1));
+
+        return new ProductPageResponse(
+                products,
+                request.page(),
+                request.size(),
+                totalElements,
+                totalPages,
+                request.page() < totalPages
+        );
+    }
+
+    private List<ProductResponse> prepareProductList(List<ProductResponse> products) {
         products.forEach(product -> {
             Long stockQuantity = product.getStockQuantity() == null
                     ? 0L
                     : product.getStockQuantity();
             product.setStockQuantity(stockQuantity);
             product.setSoldOut(stockQuantity <= 0);
-            product.setImageUrl(
-                    productImageService.resolveImageUrl(
-                            product.getImageUrl()
-                    )
-            );
+            product.setImageUrl(productImageService.resolveImageUrl(product.getImageUrl()));
         });
 
         return products;

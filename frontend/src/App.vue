@@ -110,8 +110,12 @@ async function logout() {
                 ((!route.meta.auth && !route.meta.admin) ||
                     (s.member && (!route.meta.admin || s.member.role === 'ADMIN')))
             "
-            :key="route.path"
-        />
+            v-slot="{ Component }"
+        >
+            <KeepAlive include="Catalog" :max="1">
+                <component :is="Component" :key="route.path" />
+            </KeepAlive>
+        </RouterView>
     </main>
     <footer id="app-footer">
         <div class="container footer-inner">
