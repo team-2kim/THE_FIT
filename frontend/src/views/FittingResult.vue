@@ -406,6 +406,14 @@ onUnmounted(() => {
                         </p>
                         <h3 class="aa-report-heading">스타일링 분석</h3>
                         <p v-if="reportResponse.summary">{{ reportResponse.summary }}</p>
+                        <div v-if="reportResponse.stylingTips?.length" class="aa-report-list">
+                            <h3>스타일링 팁</h3>
+                            <ul>
+                                <li v-for="(tip, index) in reportResponse.stylingTips" :key="index">
+                                    {{ tip }}
+                                </li>
+                            </ul>
+                        </div>
                         <article
                             v-for="analysis in reportResponse.productAnalyses || []"
                             :key="analysis.productId"
@@ -444,14 +452,6 @@ onUnmounted(() => {
                                 </ul>
                             </div>
                         </article>
-                        <div v-if="reportResponse.stylingTips?.length" class="aa-report-list">
-                            <h3>스타일링 팁</h3>
-                            <ul>
-                                <li v-for="(tip, index) in reportResponse.stylingTips" :key="index">
-                                    {{ tip }}
-                                </li>
-                            </ul>
-                        </div>
                         <div
                             v-if="reportResponse.alternativeSuggestions?.length"
                             class="aa-report-list"
