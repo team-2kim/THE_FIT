@@ -86,7 +86,7 @@ class OrderControllerTest {
                         "DEFAULT", "M", 64000, 1, 64000, CREATED_AT)),
                 64000, 0, 64000,
                 "홍길동", "01012345678", "01234", "서울 주소", "101호", null,
-                EXPIRES_AT, CREATED_AT, null
+                EXPIRES_AT, CREATED_AT, null, null
         ));
         when(orderService.getStatus(MEMBER_ID, ORDER_NUMBER)).thenReturn(new OrderStatusResponse(
                 ORDER_NUMBER, OrderStatus.PENDING_PAYMENT, 64000,
@@ -126,6 +126,7 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.data.createdAt").value("2026-12-22T05:11:17Z"))
                 .andExpect(jsonPath("$.data.paymentExpiresAt").value("2026-12-22T05:21:17Z"))
                 .andExpect(jsonPath("$.data.paidAt").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.paymentMethod").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.data.items[0].createdAt").value("2026-12-22T05:11:17Z"));
 
         mockMvc.perform(get("/api/orders/" + ORDER_NUMBER + "/status")
