@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.order.model.dao.OrderDao">
+
+    <sql id="orderHeaderColumns">
+        order_id,
+        order_number,
+        order_request_id,
+        request_fingerprint,
+        member_id,
+        order_type,
+        order_status,
+        total_product_amount,
+        shipping_fee,
+        total_amount,
+        recipient_name,
+        recipient_phone,
+        postal_code,
+        address,
+        address_detail,
+        delivery_request,
+        payment_expires_at,
+        paid_at,
+        created_at,
+        updated_at
+    </sql>
+
+    <sql id="previewCandidateColumns">
+        po.product_option_id,
+        po.product_id,
+        p.product_name,
+        p.status AS product_status,
+        p.price,
+        pi.image_url AS image_key,
+        po.color,
+        po.size,
+        po.stock_quantity,
+        po.is_active AS active
+    </sql>
+
+    <sql id="previewCandidateJoins">
+        FROM product_options po
+        JOIN products p ON p.product_id = po.product_id
+        LEFT JOIN product_images pi
+          ON pi.product_id = p.product_id
+         AND pi.display_order = 0
+    </sql>
+
+    <!-- 회원 행 잠금이 주문 생성을 직렬화하므로 미존재 UNIQUE 키의 gap lock은 획득하지 않습니다. -->
+    <select id="findByMemberAndRequestId"
+            resultType="com.theFit.domain.order.model.dto.OrderHeader">
+        SELECT <include refid="orderHeaderColumns"/>
+        FROM orders
+        WHERE member_id = #{memberId}
+          AND order_request_id = #{orderRequestId}
+    </select>
+
+    <!-- 기존 장바구니와 같은 옵션 행 선잠금 경로입니다. JOIN하지 않아 잠금 순서가 바뀌지 않습니다. -->
+    <select id="findProductOptionForUpdate"
+            resultType="com.theFit.domain.order.model.dto.OrderProductOption">
+        SELECT product_option_id, product_id, color, size, stock_quantity, is_active AS active
+        FROM product_options
+        WHERE product_option_id = #{productOptionId}
+        FOR UPDATE
+    </select>
+
+    <!-- 옵션 행을 잠근 뒤 distinct product_id 오름차순으로 호출합니다. -->
+    <select id="findProductForUpdate" resultType="com.theFit.domain.order.model.dto.OrderProduct">
+        SELECT product_id, product_name, price, status AS product_status
+        FROM products
+        WHERE product_id = #{productId}
+        FOR UPDATE
+    </select>
+
+    <select id="findCartLinesByMemberAndIds"
+            resultType="com.theFit.domain.order.model.dto.OrderCartLine">
+        SELECT cart_item_id, member_id, product_option_id, quantity
+        FROM cart_items
+        WHERE member_id = #{memberId}
+          AND cart_item_id IN
+          <foreach collection="cartItemIds" item="cartItemId" open="(" separator="," close=")">
+              #{cartItemId}
+          </foreach>
+        ORDER BY product_option_id ASC, cart_item_id ASC
+    </select>
+
+    <!-- 옵션과 상품 잠금 후 product_option_id 오름차순으로 호출합니다. -->
+    <select id="findCartLineForUpdate"
+            resultType="com.theFit.domain.order.model.dto.OrderCartLine">
+        SELECT cart_item_id, member_id, product_option_id, quantity
+        FROM cart_items
+        WHERE member_id = #{memberId}
+          AND cart_item_id = #{cartItemId}
+        FOR UPDATE
+    </select>
+
+    <select id="findPreviewByCartItemIds"
+            resultType="com.theFit.domain.order.model.dto.OrderPreviewCandidate">
+        SELECT ci.cart_item_id, ci.quantity, <include refid="previewCandidateColumns"/>
+        FROM cart_items ci
+        JOIN product_options po ON po.product_option_id = ci.product_option_id
+        JOIN products p ON p.product_id = po.product_id
+        LEFT JOIN product_images pi
+          ON pi.product_id = p.product_id
+         AND pi.display_order = 0
+        WHERE ci.member_id = #{memberId}
+          AND ci.cart_item_id IN
+          <foreach collection="cartItemIds" item="cartItemId" open="(" separator="," close=")">
+              #{cartItemId}
+          </foreach>
+        ORDER BY po.product_option_id ASC, ci.cart_item_id ASC
+    </select>
+
+    <select id="findPreviewByProductOptionIds"
+            resultType="com.theFit.domain.order.model.dto.OrderPreviewCandidate">
+        SELECT NULL AS cart_item_id, NULL AS quantity, <include refid="previewCandidateColumns"/>
+        <include refid="previewCandidateJoins"/>
+        WHERE po.product_option_id IN
+        <foreach collection="productOptionIds" item="productOptionId" open="(" separator="," close=")">
+            #{productOptionId}
+        </foreach>
+        ORDER BY po.product_option_id ASC
+    </select>
+
+    <select id="findPrimaryImagesByProductIds"
+            resultType="com.theFit.domain.order.model.dto.OrderProductImage">
+        SELECT product_id, image_url AS image_key
+        FROM product_images
+        WHERE display_order = 0
+          AND product_id IN
+          <foreach collection="productIds" item="productId" open="(" separator="," close=")">
+              #{productId}
+          </foreach>
+        ORDER BY product_id ASC
+    </select>
+
+    <select id="findAddressByMemberAndId"
+            resultType="com.theFit.domain.order.model.dto.OrderAddressSnapshot">
+        SELECT address_id, address_name, recipient_name, recipient_phone,
+               postal_code, address, address_detail, is_default
+        FROM addresses
+        WHERE member_id = #{memberId}
+          AND address_id = #{addressId}
+    </select>
+
+    <select id="findDefaultAddressByMemberId"
+            resultType="com.theFit.domain.order.model.dto.OrderAddressSnapshot">
+        SELECT address_id, address_name, recipient_name, recipient_phone,
+               postal_code, address, address_detail, is_default
+        FROM addresses
+        WHERE member_id = #{memberId}
+          AND is_default = TRUE
+        ORDER BY created_at DESC, address_id DESC
+        LIMIT 1
+    </select>
+
+    <update id="decrementOptionStockIfAvailable">
+        UPDATE product_options
+        SET stock_quantity = stock_quantity - #{quantity}
+        WHERE product_option_id = #{productOptionId}
+          AND is_active = TRUE
+          AND stock_quantity &gt;= #{quantity}
+    </update>
+
+    <!-- 비활성 옵션도 복구하며 INT 최대치를 넘지 않는 경우에만 갱신합니다. -->
+    <update id="incrementOptionStockIfSafe">
+        UPDATE product_options
+        SET stock_quantity = stock_quantity + #{quantity}
+        WHERE product_option_id = #{productOptionId}
+          AND stock_quantity &lt;= 2147483647 - #{quantity}
+    </update>
+
+    <insert id="insertOrder" useGeneratedKeys="true" keyProperty="order.orderId" keyColumn="order_id">
+        INSERT INTO orders (
+            order_number,
+            order_request_id,
+            request_fingerprint,
+            member_id,
+            order_type,
+            order_status,
+            total_product_amount,
+            shipping_fee,
+            total_amount,
+            recipient_name,
+            recipient_phone,
+            postal_code,
+            address,
+            address_detail,
+            delivery_request,
+            payment_expires_at
+        ) VALUES (
+            #{order.orderNumber},
+            #{order.orderRequestId},
+            #{order.requestFingerprint},
+            #{order.memberId},
+            #{order.orderType},
+            #{order.orderStatus},
+            #{order.totalProductAmount},
+            #{order.shippingFee},
+            #{order.totalAmount},
+            #{order.recipientName},
+            #{order.recipientPhone},
+            #{order.postalCode},
+            #{order.address},
+            #{order.addressDetail},
+            #{order.deliveryRequest},
+            TIMESTAMPADD(SECOND, #{paymentTimeoutSeconds}, CURRENT_TIMESTAMP)
+        )
+    </insert>
+
+    <insert id="insertOrderItems">
+        INSERT INTO order_items (
+            order_id,
+            product_option_id,
+            source_cart_item_id,
+            product_name,
+            image_url,
+            color,
+            size,
+            unit_price,
+            quantity,
+            total_price
+        ) VALUES
+        <foreach collection="items" item="item" separator=",">
+            (
+                #{item.orderId},
+                #{item.productOptionId},
+                #{item.sourceCartItemId},
+                #{item.productName},
+                #{item.imageUrl},
+                #{item.color},
+                #{item.size},
+                #{item.unitPrice},
+                #{item.quantity},
+                #{item.totalPrice}
+            )
+        </foreach>
+    </insert>
+
+    <select id="findByIdForUpdate" resultType="com.theFit.domain.order.model.dto.OrderHeader">
+        SELECT <include refid="orderHeaderColumns"/>
+        FROM orders
+        WHERE order_id = #{orderId}
+        FOR UPDATE
+    </select>
+
+    <!-- 만료 처리 시 주문 상세 행만 잠급니다. 옵션 잠금은 이후 ID 오름차순으로 별도 수행합니다. -->
+    <select id="findItemsForUpdate" resultType="com.theFit.domain.order.model.dto.OrderItemView">
+        SELECT order_item_id, order_id, product_option_id, source_cart_item_id,
+               product_name, image_url AS image_key, color, size,
+               unit_price, quantity, total_price, created_at
+        FROM order_items
+        WHERE order_id = #{orderId}
+        ORDER BY product_option_id ASC, order_item_id ASC
+        FOR UPDATE
+    </select>
+
+    <select id="findByMemberAndOrderNumber" resultType="com.theFit.domain.order.model.dto.OrderHeader">
+        SELECT <include refid="orderHeaderColumns"/>
+        FROM orders
+        WHERE member_id = #{memberId}
+          AND order_number = #{orderNumber}
+    </select>
+
+    <select id="findStatusByMemberAndOrderNumber"
+            resultType="com.theFit.domain.order.model.dto.OrderStatusRow">
+        SELECT order_number, order_status, total_amount, payment_expires_at, paid_at
+        FROM orders
+        WHERE member_id = #{memberId}
+          AND order_number = #{orderNumber}
+    </select>
+
+    <select id="findItemsByOrderId" resultType="com.theFit.domain.order.model.dto.OrderItemView">
+        SELECT oi.order_item_id,
+               po.product_id,
+               oi.product_option_id,
+               oi.source_cart_item_id,
+               oi.product_name,
+               oi.image_url AS image_key,
+               oi.color,
+               oi.size,
+               oi.unit_price,
+               oi.quantity,
+               oi.total_price,
+               oi.created_at
+        FROM order_items oi
+        JOIN product_options po ON po.product_option_id = oi.product_option_id
+        WHERE oi.order_id = #{orderId}
+        ORDER BY oi.order_item_id ASC
+    </select>
+
+    <select id="findExpiredOrderIds" resultType="long">
+        SELECT order_id
+        FROM orders
+        WHERE order_status = 'PENDING_PAYMENT'
+          AND payment_expires_at &lt;= CURRENT_TIMESTAMP
+        ORDER BY payment_expires_at ASC, order_id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="markExpired">
+        UPDATE orders
+        SET order_status = 'EXPIRED'
+        WHERE order_id = #{orderId}
+          AND order_status = 'PENDING_PAYMENT'
+          AND payment_expires_at &lt;= CURRENT_TIMESTAMP
+    </update>
+
+    <update id="beginPaymentProcessing">
+        UPDATE orders
+        SET order_status = 'PAYMENT_PROCESSING'
+        WHERE order_id = #{orderId}
+          AND order_status = 'PENDING_PAYMENT'
+          AND payment_expires_at &gt; CURRENT_TIMESTAMP
+    </update>
+
+</mapper>
