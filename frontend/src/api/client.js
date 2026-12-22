@@ -14,7 +14,16 @@ export class ApiError extends Error {
 
 export async function request(
     path,
-    { method = 'GET', body, auth = true, responseType = 'json', signal } = {},
+    {
+        method = 'GET',
+        body,
+        auth = true,
+        responseType = 'json',
+        signal,
+        credentials = 'same-origin',
+        acceptedStatuses = [],
+        includeStatus = false,
+    } = {},
 ) {
     const headers = {};
 
@@ -38,13 +47,14 @@ export async function request(
             headers,
             body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
             signal,
+            credentials,
         });
     } catch (error) {
         if (error?.name === 'AbortError') throw error;
         throw new ApiError('서버에 연결할 수 없습니다.', 0, 'NETWORK_ERROR');
     }
 
-    if (!response.ok) {
+    if (!response.ok && !acceptedStatuses.includes(response.status)) {
         const payload = await response.json().catch(() => null);
 
         if (response.status === 401 && token && getAccessToken() === token) {
@@ -59,11 +69,12 @@ export async function request(
     }
 
     if (response.status === 204) {
-        return null;
+        return includeStatus ? { status: response.status, data: null } : null;
     }
 
     if (responseType === 'blob') {
-        return response.blob();
+        const data = await response.blob();
+        return includeStatus ? { status: response.status, data } : data;
     }
 
     const payload = await response.json().catch(() => null);
@@ -76,5 +87,6 @@ export async function request(
         );
     }
 
-    return payload.data ?? null;
+    const data = payload.data ?? null;
+    return includeStatus ? { status: response.status, data } : data;
 }

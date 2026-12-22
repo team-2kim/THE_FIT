@@ -12,7 +12,9 @@
         "format:check": "prettier --check \"src/**/*.{vue,js,css}\" \"tests/**/*.js\" vite.config.js"
     },
     "dependencies": {
+        "@tosspayments/tosspayments-sdk": "^2.11.0",
         "pinia": "^2.3.0",
+        "qrcode": "^1.5.4",
         "vue": "^3.5.0",
         "vue-router": "^4.5.0"
     },

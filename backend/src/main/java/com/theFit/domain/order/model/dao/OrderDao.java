@@ -86,6 +86,15 @@ public interface OrderDao {
             @Param("orderNumber") String orderNumber
     );
 
+    OrderHeader findByMemberAndOrderNumberForUpdate(
+            @Param("memberId") Long memberId,
+            @Param("orderNumber") String orderNumber
+    );
+
+    OrderHeader findByOrderNumberForUpdate(@Param("orderNumber") String orderNumber);
+
+    OrderHeader findByOrderNumber(@Param("orderNumber") String orderNumber);
+
     OrderStatusRow findStatusByMemberAndOrderNumber(
             @Param("memberId") Long memberId,
             @Param("orderNumber") String orderNumber
@@ -93,9 +102,22 @@ public interface OrderDao {
 
     List<OrderItemView> findItemsByOrderId(@Param("orderId") Long orderId);
 
+    String findSuccessfulPaymentMethodByOrderId(@Param("orderId") Long orderId);
+
     List<Long> findExpiredOrderIds(@Param("limit") Integer limit);
 
     int markExpired(@Param("orderId") Long orderId);
 
     int beginPaymentProcessing(@Param("orderId") Long orderId);
+
+    int markPaid(@Param("orderId") Long orderId);
+
+    int markPaymentFailed(@Param("orderId") Long orderId);
+
+    int deleteCartItemIfOrderSnapshotMatches(
+            @Param("memberId") Long memberId,
+            @Param("cartItemId") Long cartItemId,
+            @Param("productOptionId") Long productOptionId,
+            @Param("quantity") Integer quantity
+    );
 }

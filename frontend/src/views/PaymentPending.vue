@@ -1,4 +1,5 @@
 <script setup>
+import QRCode from 'qrcode';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, isMock } from '../api/index.js';
@@ -11,18 +12,34 @@ import {
     remainingSeconds,
 } from '../api/order-domain.js';
 import { createOrderStatusPoller } from '../order-status-poller.js';
+import {
+    buildTossPaymentParams,
+    canStartDirectPayment,
+    cachePaymentQr,
+    clearCachedPaymentQr,
+    getCachedPaymentQr,
+} from '../payment-domain.js';
+import { openTossPaymentWindow } from '../toss-payment-window.js';
 import PageHead from '../components/PageHead.vue';
 import { useShop } from '../store.js';
 
 const route = useRoute();
 const router = useRouter();
 const shop = useShop();
+const clientKey = import.meta.env?.VITE_TOSS_CLIENT_KEY || '';
 const order = ref(null);
 const status = ref('');
 const now = ref(Date.now());
 const loading = ref(true);
 const error = ref('');
 const statusError = ref('');
+const qrDataUrl = ref('');
+const qrExpiresAt = ref('');
+const qrExpired = ref(false);
+const qrLoading = ref(false);
+const qrError = ref('');
+const directPaying = ref(false);
+const directError = ref('');
 const failedImages = ref([]);
 let requestVersion = 0;
 let ticker = null;
@@ -34,8 +51,27 @@ const remaining = computed(() =>
         ? remainingSeconds(order.value.paymentExpiresAt, now.value)
         : null,
 );
+const qrRemaining = computed(() =>
+    qrExpiresAt.value ? remainingSeconds(qrExpiresAt.value, now.value) : null,
+);
 const countdown = computed(() => formatCountdown(remaining.value));
-const isWaiting = computed(() => ['PENDING_PAYMENT', 'PAYMENT_PROCESSING'].includes(status.value));
+const qrCountdown = computed(() => formatCountdown(qrRemaining.value));
+const canDirectPay = computed(
+    () =>
+        !isMock &&
+        canStartDirectPayment({
+            orderStatus: status.value,
+            secondsRemaining: remaining.value,
+            requesting: directPaying.value,
+            clientKey,
+        }),
+);
+const canIssueQr = computed(
+    () => status.value === 'PENDING_PAYMENT' && remaining.value > 0 && !qrLoading.value,
+);
+const qrAvailable = computed(
+    () => Boolean(qrDataUrl.value) && qrRemaining.value > 0 && status.value === 'PENDING_PAYMENT',
+);
 const hasExpiredOnClock = computed(
     () => status.value === 'PENDING_PAYMENT' && remaining.value === 0,
 );
@@ -48,6 +84,82 @@ function stopActivity() {
     poller = null;
 }
 
+function clearQr() {
+    qrDataUrl.value = '';
+    qrExpiresAt.value = '';
+    if (orderNumber.value) clearCachedPaymentQr(orderNumber.value);
+}
+
+async function renderQr(paymentUrl) {
+    return QRCode.toDataURL(paymentUrl, {
+        errorCorrectionLevel: 'M',
+        margin: 1,
+        width: 256,
+    });
+}
+
+async function issueQr({ force = false } = {}) {
+    if (!canIssueQr.value || isMock) return false;
+    qrError.value = '';
+    qrExpired.value = false;
+    if (!force) {
+        const cached = getCachedPaymentQr(orderNumber.value, Date.now());
+        if (cached) {
+            qrDataUrl.value = cached.dataUrl;
+            qrExpiresAt.value = cached.qrExpiresAt;
+            return true;
+        }
+    }
+
+    qrLoading.value = true;
+    try {
+        const issued = await api.issuePaymentQr(orderNumber.value);
+        if (orderNumber.value !== String(route.params.orderNumber || '')) return false;
+        if (!issued?.paymentUrl || !issued?.qrExpiresAt) {
+            throw new Error('QR 결제 정보를 확인할 수 없습니다.');
+        }
+        const issuedUrl = new URL(issued.paymentUrl);
+        const issuedExpiry = Date.parse(issued.qrExpiresAt);
+        if (
+            !['https:', 'http:'].includes(issuedUrl.protocol) ||
+            !Number.isFinite(issuedExpiry) ||
+            issuedExpiry <= Date.now()
+        ) {
+            throw new Error('QR 결제 링크의 유효시간을 확인할 수 없습니다. 다시 발급해 주세요.');
+        }
+        const dataUrl = await renderQr(issued.paymentUrl);
+        if (orderNumber.value !== String(route.params.orderNumber || '')) return false;
+        qrDataUrl.value = dataUrl;
+        qrExpiresAt.value = issued.qrExpiresAt;
+        cachePaymentQr(orderNumber.value, {
+            paymentUrl: issued.paymentUrl,
+            qrExpiresAt: issued.qrExpiresAt,
+            expiresAt: issuedExpiry,
+            dataUrl,
+        });
+        return true;
+    } catch (requestError) {
+        if (requestError.status === 401) shop.clear();
+        qrError.value =
+            requestError.status === 429
+                ? 'QR을 자주 발급했습니다. 잠시 후 다시 시도해 주세요.'
+                : requestError.status === 409 || requestError.code === 'PAYMENT_ORDER_EXPIRED'
+                  ? '주문 결제 시간이 끝나 QR을 발급할 수 없습니다.'
+                  : requestError.message || 'QR 코드를 발급하지 못했습니다.';
+        return false;
+    } finally {
+        qrLoading.value = false;
+    }
+}
+
+async function moveToPaymentComplete(nextOrderNumber) {
+    clearQr();
+    await router.replace({
+        path: '/pay/success',
+        query: { orderNumber: nextOrderNumber, flow: 'pc' },
+    });
+}
+
 async function loadOrder(nextOrderNumber) {
     const version = ++requestVersion;
     stopActivity();
@@ -55,6 +167,9 @@ async function loadOrder(nextOrderNumber) {
     status.value = '';
     statusError.value = '';
     error.value = '';
+    qrError.value = '';
+    qrExpired.value = false;
+    clearQr();
     failedImages.value = [];
 
     if (isMock) {
@@ -70,13 +185,21 @@ async function loadOrder(nextOrderNumber) {
         order.value = result;
         status.value = result.orderStatus;
         now.value = Date.now();
+        if (status.value === 'PAID') {
+            await moveToPaymentComplete(nextOrderNumber);
+            return;
+        }
 
         poller = createOrderStatusPoller({
             fetchStatus: () => api.getOrderStatus(nextOrderNumber),
             onStatus: (latest) => {
                 if (version !== requestVersion || nextOrderNumber !== orderNumber.value) return;
                 status.value = latest.orderStatus;
+                if (latest.paymentExpiresAt) {
+                    order.value = { ...order.value, paymentExpiresAt: latest.paymentExpiresAt };
+                }
                 statusError.value = '';
+                if (latest.orderStatus === 'PAID') void moveToPaymentComplete(nextOrderNumber);
             },
             onError: (requestError) => {
                 if (requestError.status === 401) {
@@ -95,6 +218,7 @@ async function loadOrder(nextOrderNumber) {
             },
         });
         if (!isOrderStatusPollingComplete(result.orderStatus)) poller.start();
+        if (result.orderStatus === 'PENDING_PAYMENT') void issueQr();
         ticker = setInterval(() => {
             now.value = Date.now();
         }, 1000);
@@ -121,8 +245,20 @@ watch(
     { immediate: true },
 );
 
+watch(qrRemaining, (value) => {
+    if (value === 0) {
+        qrExpired.value = true;
+        clearQr();
+    }
+});
+
+watch(status, (value) => {
+    if (value !== 'PENDING_PAYMENT') clearQr();
+});
+
 watch(remaining, (value, previous) => {
     if (value === 0 && previous > 0 && status.value === 'PENDING_PAYMENT') {
+        clearQr();
         void poller?.checkNow();
     }
 });
@@ -143,6 +279,32 @@ function imageKey(item) {
 function imageFailed(item) {
     const key = imageKey(item);
     if (!failedImages.value.includes(key)) failedImages.value = [...failedImages.value, key];
+}
+
+async function payOnThisDevice() {
+    if (!canDirectPay.value || isMock) return;
+    directPaying.value = true;
+    directError.value = '';
+    try {
+        const prepared = await api.preparePayment(orderNumber.value);
+        const params = buildTossPaymentParams(prepared, {
+            flow: 'pc',
+            orderNumber: orderNumber.value,
+        });
+        await openTossPaymentWindow(params, { clientKey });
+        directError.value =
+            '결제창으로 이동하지 못했습니다. 주문 상태를 확인한 뒤 다시 시도해 주세요.';
+    } catch (requestError) {
+        if (requestError.status === 401) shop.clear();
+        if (requestError.code === 'PAYMENT_ALREADY_PROCESSING') void poller?.checkNow();
+        directError.value =
+            requestError.code === 'PAYMENT_ORDER_EXPIRED' ||
+            requestError.code === 'PAYMENT_ORDER_STATE_CONFLICT'
+                ? '주문 결제 시간이 끝났거나 이미 결제가 진행 중입니다. 주문 상태를 다시 확인해 주세요.'
+                : requestError.message || '이 기기에서 결제를 시작하지 못했습니다.';
+    } finally {
+        directPaying.value = false;
+    }
 }
 
 function retryStatus() {
@@ -202,10 +364,10 @@ onBeforeUnmount(() => {
                 </p>
                 <h2>{{ statusTitle }}</h2>
                 <p v-if="status === 'PENDING_PAYMENT'">
-                    주문이 접수되었습니다. 결제 연동은 준비 중입니다.
+                    주문이 접수되었습니다. 결제 대기 시간 안에 결제를 완료해 주세요.
                 </p>
                 <p v-else-if="status === 'PAYMENT_PROCESSING'">
-                    결제 결과를 서버에서 확인하고 있습니다.
+                    결제 결과를 확인하고 있습니다. 새 결제를 시작하지 말고 잠시 기다려 주세요.
                 </p>
                 <p v-else-if="status === 'EXPIRED'">
                     확보된 상품 재고가 해제되었습니다. 다시 주문하려면 상품 정보를 확인해 주세요.
@@ -217,7 +379,7 @@ onBeforeUnmount(() => {
                     상태 다시 확인
                 </button>
                 <div
-                    v-if="status === 'PENDING_PAYMENT'"
+                    v-if="['PENDING_PAYMENT', 'PAYMENT_PROCESSING'].includes(status)"
                     class="payment-countdown"
                     role="timer"
                     aria-live="off"
@@ -310,12 +472,76 @@ onBeforeUnmount(() => {
                 </aside>
             </div>
 
-            <section class="payment-integration-placeholder">
-                <p class="eyebrow">PAYMENT</p>
-                <h2>결제 수단 준비 중</h2>
+            <section v-if="status === 'PENDING_PAYMENT'" class="payment-qr-section">
+                <div>
+                    <p class="eyebrow">TEST PAYMENT</p>
+                    <h2>휴대폰으로 QR 코드를 스캔해 결제하세요.</h2>
+                    <p>테스트 결제입니다. 실제 금액이 청구되지 않습니다.</p>
+                </div>
+                <div v-if="qrAvailable" class="payment-qr-code">
+                    <img :src="qrDataUrl" alt="휴대폰에서 열 테스트 결제 QR 코드" />
+                    <p>
+                        QR 유효시간 <strong>{{ qrCountdown }}</strong>
+                    </p>
+                </div>
+                <div v-else class="payment-qr-unavailable" role="status">
+                    <span v-if="qrLoading" class="spinner" aria-hidden="true"></span>
+                    <p v-if="qrLoading">QR 코드를 준비하고 있습니다.</p>
+                    <p v-else-if="remaining === 0">
+                        주문 결제 시간이 끝나 QR을 발급할 수 없습니다.
+                    </p>
+                    <p v-else-if="qrExpired">QR이 만료되었습니다. 새 QR을 발급해 주세요.</p>
+                    <p v-else-if="qrError">{{ qrError }}</p>
+                    <p v-else>QR 코드를 발급해 결제를 시작해 주세요.</p>
+                </div>
+                <div class="payment-qr-actions">
+                    <button
+                        class="btn btn-primary"
+                        type="button"
+                        :disabled="!canIssueQr"
+                        @click="issueQr({ force: true })"
+                    >
+                        {{
+                            qrLoading
+                                ? '처리 중…'
+                                : qrAvailable || qrExpired
+                                  ? 'QR 다시 발급'
+                                  : 'QR 발급'
+                        }}
+                    </button>
+                    <button
+                        class="btn"
+                        type="button"
+                        :disabled="!canDirectPay"
+                        @click="payOnThisDevice"
+                    >
+                        {{
+                            directPaying ? '결제 정보를 준비하고 있습니다.' : '이 기기에서 결제하기'
+                        }}
+                    </button>
+                </div>
+                <p v-if="qrError" class="payment-status-error" role="alert">{{ qrError }}</p>
+                <p v-if="directError" class="payment-status-error" role="alert">
+                    {{ directError }}
+                </p>
+                <p
+                    v-if="!clientKey.startsWith('test_ck_')"
+                    class="payment-status-error"
+                    role="status"
+                >
+                    테스트 결제 설정이 없어 직접 결제를 시작할 수 없습니다.
+                </p>
+            </section>
+
+            <section
+                v-else-if="status === 'PAYMENT_PROCESSING'"
+                class="payment-integration-placeholder"
+                role="status"
+            >
+                <p class="eyebrow">PAYMENT CHECK</p>
+                <h2>결제 결과 확인 중</h2>
                 <p>
-                    실제 결제 및 QR 결제는 아직 연결되지 않았습니다. 결제 상태는 서버 응답으로만
-                    갱신됩니다.
+                    서버가 결제 결과를 확인하고 있습니다. 이 단계에서는 새 결제를 시작하지 않습니다.
                 </p>
             </section>
 
