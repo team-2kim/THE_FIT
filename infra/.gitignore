@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+.env.prod
+!.env.prod.example
 
 # Local Docker Compose overrides
 compose.override.yaml
