@@ -12,6 +12,8 @@ import com.theFit.domain.order.model.dto.OrderPreviewResponse;
 import com.theFit.domain.order.model.dto.OrderStatus;
 import com.theFit.domain.order.model.dto.OrderStatusResponse;
 import com.theFit.domain.order.model.service.OrderService;
+import com.theFit.domain.order.exception.OrderErrorCode;
+import com.theFit.global.exception.BusinessException;
 import com.theFit.global.security.AccessTokenStore;
 import com.theFit.global.security.JwtTokenService;
 import org.junit.jupiter.api.DisplayName;
@@ -90,6 +92,8 @@ class OrderControllerTest {
                 ORDER_NUMBER, OrderStatus.PENDING_PAYMENT, 64000,
                 EXPIRES_AT, null
         ));
+        String orderRequestId = "a4a0d74c-0b8d-4a72-98f3-087b0686b584";
+        when(orderService.getByRequestId(MEMBER_ID, orderRequestId)).thenReturn(createResponse());
 
         mockMvc.perform(post("/api/orders/preview")
                         .header("Authorization", "Bearer " + token)
@@ -131,10 +135,36 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.data.paymentExpiresAt").value("2026-12-22T05:21:17Z"))
                 .andExpect(jsonPath("$.data.paidAt").value(org.hamcrest.Matchers.nullValue()));
 
+        mockMvc.perform(get("/api/orders/requests/" + orderRequestId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orderNumber").value(ORDER_NUMBER))
+                .andExpect(jsonPath("$.data.createdAt").value("2026-12-22T05:11:17Z"));
+
         verify(orderService).preview(eq(MEMBER_ID), any(OrderPreviewRequest.class));
         verify(orderService, times(2)).create(eq(MEMBER_ID), any(OrderCreateRequest.class));
         verify(orderService).getOrder(MEMBER_ID, ORDER_NUMBER);
         verify(orderService).getStatus(MEMBER_ID, ORDER_NUMBER);
+        verify(orderService).getByRequestId(MEMBER_ID, orderRequestId);
+    }
+
+    @Test
+    @DisplayName("주문 요청 ID 조회는 UUID 형식만 허용하고 비회원은 차단")
+    void requestIdLookupValidatesUuidAndRequiresAuthentication() throws Exception {
+        String validId = "a4a0d74c-0b8d-4a72-98f3-087b0686b584";
+        mockMvc.perform(get("/api/orders/requests/not-a-uuid")
+                        .header("Authorization", "Bearer " + authenticatedToken()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
+        mockMvc.perform(get("/api/orders/requests/" + validId))
+                .andExpect(status().isUnauthorized());
+        when(orderService.getByRequestId(MEMBER_ID, validId))
+                .thenThrow(new BusinessException(OrderErrorCode.ORDER_NOT_FOUND));
+        mockMvc.perform(get("/api/orders/requests/" + validId)
+                        .header("Authorization", "Bearer " + authenticatedToken()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("ORDER_NOT_FOUND"));
+        verify(orderService, times(1)).getByRequestId(MEMBER_ID, validId);
     }
 
     @Test
@@ -151,7 +181,7 @@ class OrderControllerTest {
     }
 
     @Test
-    @DisplayName("Swagger에는 주문 API 네 개와 JWT 보안 설정이 기록")
+    @DisplayName("Swagger에는 주문 API 다섯 개와 JWT 보안 설정이 기록")
     void swaggerDocumentsOrderEndpoints() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -159,7 +189,9 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.paths['/api/orders'].post.summary").value("주문 생성 및 재고 확보"))
                 .andExpect(jsonPath("$.paths['/api/orders'].post.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/orders/{orderNumber}'].get.summary").value("주문 상세 조회"))
-                .andExpect(jsonPath("$.paths['/api/orders/{orderNumber}/status'].get.summary").value("주문 상태 조회"));
+                .andExpect(jsonPath("$.paths['/api/orders/{orderNumber}/status'].get.summary").value("주문 상태 조회"))
+                .andExpect(jsonPath("$.paths['/api/orders/requests/{orderRequestId}'].get.summary")
+                        .value("요청 식별자로 주문 조회"));
     }
 
     private String authenticatedToken() {

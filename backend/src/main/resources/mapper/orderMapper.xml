@@ -58,6 +58,16 @@
           AND order_request_id = #{orderRequestId}
     </select>
 
+    <select id="findResponseByMemberAndRequestId"
+            resultType="com.theFit.domain.order.model.dto.OrderHeader">
+        SELECT order_id, order_number, order_status,
+               total_product_amount, shipping_fee, total_amount,
+               payment_expires_at, created_at
+        FROM orders
+        WHERE member_id = #{memberId}
+          AND order_request_id = #{orderRequestId}
+    </select>
+
     <!-- 기존 장바구니와 같은 옵션 행 선잠금 경로입니다. JOIN하지 않아 잠금 순서가 바뀌지 않습니다. -->
     <select id="findProductOptionForUpdate"
             resultType="com.theFit.domain.order.model.dto.OrderProductOption">

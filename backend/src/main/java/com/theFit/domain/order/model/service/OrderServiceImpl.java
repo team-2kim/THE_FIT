@@ -187,6 +187,24 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional(readOnly = true)
+    public OrderCreateResponse getByRequestId(Long memberId, String orderRequestId) {
+        requireMember(memberId);
+        String normalizedRequestId;
+        try {
+            normalizedRequestId = UUID.fromString(orderRequestId).toString().toLowerCase(Locale.ROOT);
+            if (!normalizedRequestId.equals(orderRequestId.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("Non-canonical UUID");
+            }
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        OrderHeader order = orderDao.findResponseByMemberAndRequestId(memberId, normalizedRequestId);
+        if (order == null) throw new BusinessException(OrderErrorCode.ORDER_NOT_FOUND);
+        return toCreateResponse(order);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public OrderDetailResponse getOrder(Long memberId, String orderNumber) {
         requireMember(memberId);
         requireOrderNumber(orderNumber);

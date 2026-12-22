@@ -8,6 +8,8 @@ import com.theFit.domain.order.model.dto.OrderPreviewRequest;
 import com.theFit.domain.order.model.dto.OrderPreviewResponse;
 import com.theFit.domain.order.model.dto.OrderStatusResponse;
 import com.theFit.domain.order.model.service.OrderService;
+import com.theFit.global.exception.BusinessException;
+import com.theFit.global.exception.CommonErrorCode;
 import com.theFit.global.response.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -31,6 +33,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.regex.Pattern;
+
 @Validated
 @RestController
 @RequiredArgsConstructor
@@ -38,6 +42,10 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Order", description = "회원 주문 미리보기, 생성 및 조회 API")
 public class OrderController {
+
+    private static final Pattern ORDER_REQUEST_ID_PATTERN = Pattern.compile(
+            "(?i)[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+    );
 
     private final OrderService orderService;
 
@@ -112,6 +120,34 @@ public class OrderController {
         OrderCreateResult result = orderService.create(memberId, request);
         return ResponseEntity.status(result.replayed() ? HttpStatus.OK : HttpStatus.CREATED)
                 .body(ApiResponse.success(result.order()));
+    }
+
+    @GetMapping("/requests/{orderRequestId}")
+    @Operation(
+            summary = "요청 식별자로 주문 조회",
+            description = "주문 생성 결과를 받지 못한 경우 같은 회원의 orderRequestId로 기존 주문을 확인합니다. 조회만 수행하며 주문 생성이나 재고 변경은 하지 않습니다. 주문 생성 트랜잭션이 진행 중이면 아직 찾지 못할 수 있으므로 클라이언트는 제한된 횟수로 재조회해야 합니다."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "요청 ID에 해당하는 본인 주문",
+                    content = @Content(mediaType = "application/json", examples = @ExampleObject(value = """
+                            {"success":true,"data":{"orderId":2,"orderNumber":"TF-681ad07b11e34f2ba53d2d8543a5eaaa","orderStatus":"PENDING_PAYMENT","totalProductAmount":198240,"shippingFee":0,"totalAmount":198240,"paymentExpiresAt":"2026-12-22T05:45:02Z","createdAt":"2026-12-22T05:35:02Z"},"error":null}
+                            """))
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "orderRequestId가 UUID 형식이 아님"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "미인증 또는 만료된 JWT"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "해당 회원의 주문 요청을 찾을 수 없음")
+    })
+    public ResponseEntity<ApiResponse<OrderCreateResponse>> getByRequestId(
+            @AuthenticationPrincipal Long memberId,
+            @Parameter(description = "주문 생성 시 사용한 UUID 멱등 키", example = "a4a0d74c-0b8d-4a72-98f3-087b0686b584")
+            @PathVariable String orderRequestId
+    ) {
+        if (orderRequestId == null || !ORDER_REQUEST_ID_PATTERN.matcher(orderRequestId).matches()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
+        }
+        return ResponseEntity.ok(ApiResponse.success(orderService.getByRequestId(memberId, orderRequestId)));
     }
 
     @GetMapping("/{orderNumber}")

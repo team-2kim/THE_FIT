@@ -23,6 +23,11 @@ public interface OrderDao {
             @Param("orderRequestId") String orderRequestId
     );
 
+    OrderHeader findResponseByMemberAndRequestId(
+            @Param("memberId") Long memberId,
+            @Param("orderRequestId") String orderRequestId
+    );
+
     OrderProductOption findProductOptionForUpdate(@Param("productOptionId") Long productOptionId);
 
     OrderProduct findProductForUpdate(@Param("productId") Long productId);

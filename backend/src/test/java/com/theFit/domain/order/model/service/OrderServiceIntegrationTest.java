@@ -193,6 +193,36 @@ class OrderServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("회원과 요청 ID로 기존 주문을 읽기 전용 조회하고 만료 주문도 찾음")
+    void requestIdLookupIsMemberScopedAndDoesNotChangeOrderOrStock() {
+        OrderTestFixtures fixtures = new OrderTestFixtures(jdbcTemplate);
+        Long memberId = fixtures.createMember();
+        Long anotherMemberId = fixtures.createMember();
+        Long productId = fixtures.createProduct(27000);
+        Long optionId = fixtures.createOption(productId, "M", 4, true);
+        Long addressId = fixtures.createAddress(memberId);
+        UUID requestId = UUID.randomUUID();
+        var created = orderService.create(memberId, directRequest(requestId, optionId, addressId, 2, 54000));
+        jdbcTemplate.update("UPDATE orders SET order_status = 'EXPIRED' WHERE order_id = ?", created.order().orderId());
+
+        int stockBeforeLookup = fixtures.stock(optionId);
+        int ordersBeforeLookup = fixtures.orderCount(memberId);
+        var recovered = orderService.getByRequestId(memberId, requestId.toString());
+
+        assertEquals(created.order().orderId(), recovered.orderId());
+        assertEquals(created.order().orderNumber(), recovered.orderNumber());
+        assertEquals(OrderStatus.EXPIRED, recovered.orderStatus());
+        assertEquals(stockBeforeLookup, fixtures.stock(optionId));
+        assertEquals(ordersBeforeLookup, fixtures.orderCount(memberId));
+        var foreignOrder = assertThrows(com.theFit.global.exception.BusinessException.class,
+                () -> orderService.getByRequestId(anotherMemberId, requestId.toString()));
+        var missingOrder = assertThrows(com.theFit.global.exception.BusinessException.class,
+                () -> orderService.getByRequestId(memberId, UUID.randomUUID().toString()));
+        assertEquals("ORDER_NOT_FOUND", foreignOrder.getErrorCode().getCode());
+        assertEquals("ORDER_NOT_FOUND", missingOrder.getErrorCode().getCode());
+    }
+
+    @Test
     @DisplayName("미리보기 이후 가격 변경은 주문 생성을 거절하고 재고를 그대로 둠")
     void changedPriceRejectsOrderBeforeStockWrite() {
         OrderTestFixtures fixtures = new OrderTestFixtures(jdbcTemplate);
