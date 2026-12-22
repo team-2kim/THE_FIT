@@ -1,0 +1,47 @@
+name: thefit-integration-test
+
+services:
+  mysql-test:
+    image: mysql:8.4.11
+    restart: "no"
+    environment:
+      MYSQL_DATABASE: thefit_test
+      MYSQL_USER: thefit_test
+      MYSQL_PASSWORD: integration-test-password
+      MYSQL_ROOT_PASSWORD: integration-test-root-password
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --log-bin=thefit-test-bin
+      - --server-id=1001
+      - --log-bin-trust-function-creators=ON
+    ports:
+      - "127.0.0.1:3308:3306"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$${MYSQL_PASSWORD}"
+          mysql --protocol=TCP --host=127.0.0.1
+          --user="$${MYSQL_USER}" --database="$${MYSQL_DATABASE}"
+          --connect-timeout=3 --batch --skip-column-names
+          --execute='SELECT 1' >/dev/null 2>&1
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  redis-test:
+    image: redis:8.2
+    restart: "no"
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
