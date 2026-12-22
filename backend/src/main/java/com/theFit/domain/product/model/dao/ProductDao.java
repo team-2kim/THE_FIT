@@ -17,6 +17,8 @@ public interface ProductDao {
             ProductSearchRequest request
     );
 
+    long countProducts(ProductSearchRequest request);
+
     ProductResponse findById(
             @Param("productId") Long productId
     );

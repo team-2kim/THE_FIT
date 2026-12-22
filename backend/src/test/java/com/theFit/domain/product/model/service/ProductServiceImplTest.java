@@ -70,6 +70,76 @@ class ProductServiceImplTest {
     }
 
     @Test
+    @DisplayName("상품 페이지와 필터 기준 전체 개수를 반환")
+    void getProductsPageSuccess() {
+        ProductResponse product = new ProductResponse();
+        product.setProductId(24L);
+        product.setImageUrl("musinsa/page-image.jpg");
+        ProductSearchRequest request = new ProductSearchRequest(
+                "셔츠", 1L, 2L, "low", 2, 24
+        );
+        when(productDao.findProducts(request)).thenReturn(List.of(product));
+        when(productDao.countProducts(request)).thenReturn(49L);
+        when(productImageService.resolveImageUrl("musinsa/page-image.jpg"))
+                .thenReturn("https://example.com/page-image.jpg");
+
+        ProductPageResponse response = service.getProductsPage(request);
+
+        assertEquals(List.of(product), response.items());
+        assertEquals(2, response.page());
+        assertEquals(24, response.size());
+        assertEquals(49L, response.totalElements());
+        assertEquals(3, response.totalPages());
+        assertTrue(response.hasNext());
+        assertEquals("https://example.com/page-image.jpg", response.items().getFirst().getImageUrl());
+        verify(productDao).findProducts(request);
+        verify(productDao).countProducts(request);
+        verifyNoInteractions(productOptionDao);
+    }
+
+    @Test
+    @DisplayName("마지막 페이지와 마지막 페이지 초과 요청의 hasNext 처리")
+    void getProductsPageAtAndAfterLastPage() {
+        ProductSearchRequest lastPageRequest = new ProductSearchRequest(
+                null, null, null, "new", 2, 24
+        );
+        when(productDao.findProducts(lastPageRequest)).thenReturn(List.of(new ProductResponse()));
+        when(productDao.countProducts(lastPageRequest)).thenReturn(25L);
+
+        ProductPageResponse lastPage = service.getProductsPage(lastPageRequest);
+        assertEquals(2, lastPage.totalPages());
+        assertFalse(lastPage.hasNext());
+
+        ProductSearchRequest beyondLastPageRequest = new ProductSearchRequest(
+                null, null, null, "new", 3, 24
+        );
+        when(productDao.findProducts(beyondLastPageRequest)).thenReturn(List.of());
+        when(productDao.countProducts(beyondLastPageRequest)).thenReturn(25L);
+
+        ProductPageResponse beyondLastPage = service.getProductsPage(beyondLastPageRequest);
+        assertTrue(beyondLastPage.items().isEmpty());
+        assertEquals(2, beyondLastPage.totalPages());
+        assertFalse(beyondLastPage.hasNext());
+    }
+
+    @Test
+    @DisplayName("검색 결과가 없으면 전체 페이지 수 0 및 다음 페이지 없음")
+    void getEmptyProductsPage() {
+        ProductSearchRequest request = new ProductSearchRequest(
+                "없는 상품", null, null, "new", 1, 24
+        );
+        when(productDao.findProducts(request)).thenReturn(List.of());
+        when(productDao.countProducts(request)).thenReturn(0L);
+
+        ProductPageResponse response = service.getProductsPage(request);
+
+        assertTrue(response.items().isEmpty());
+        assertEquals(0L, response.totalElements());
+        assertEquals(0, response.totalPages());
+        assertFalse(response.hasNext());
+    }
+
+    @Test
     @DisplayName("검색 결과가 없는 경우 빈 배열 반환")
     void getEmptyProducts() {
 
