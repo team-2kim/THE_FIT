@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.theFit.domain.address.model.dao.AddressDao">
+
+    <sql id="addressColumns">
+        address_id,
+        member_id,
+        address_name,
+        recipient_name,
+        recipient_phone,
+        postal_code,
+        address,
+        address_detail,
+        is_default,
+        created_at,
+        updated_at
+    </sql>
+
+    <select id="findAllByMemberId" resultType="com.theFit.domain.address.model.dto.Address">
+        SELECT <include refid="addressColumns"/>
+        FROM addresses
+        WHERE member_id = #{memberId}
+        ORDER BY is_default DESC, created_at DESC, address_id DESC
+    </select>
+
+    <select id="findByMemberAndAddressId" resultType="com.theFit.domain.address.model.dto.Address">
+        SELECT <include refid="addressColumns"/>
+        FROM addresses
+        WHERE member_id = #{memberId}
+          AND address_id = #{addressId}
+    </select>
+
+    <select id="findForUpdateByMemberAndAddressId" resultType="com.theFit.domain.address.model.dto.Address">
+        SELECT <include refid="addressColumns"/>
+        FROM addresses
+        WHERE member_id = #{memberId}
+          AND address_id = #{addressId}
+        FOR UPDATE
+    </select>
+
+    <select id="countByMemberId" resultType="int">
+        SELECT COUNT(*)
+        FROM addresses
+        WHERE member_id = #{memberId}
+    </select>
+
+    <insert id="insert" parameterType="com.theFit.domain.address.model.dto.Address"
+            useGeneratedKeys="true" keyProperty="addressId" keyColumn="address_id">
+        INSERT INTO addresses (
+            member_id,
+            address_name,
+            recipient_name,
+            recipient_phone,
+            postal_code,
+            address,
+            address_detail,
+            is_default
+        ) VALUES (
+            #{memberId},
+            #{addressName},
+            #{recipientName},
+            #{recipientPhone},
+            #{postalCode},
+            #{address},
+            #{addressDetail},
+            #{isDefault}
+        )
+    </insert>
+
+    <update id="updateFields" parameterType="com.theFit.domain.address.model.dto.Address">
+        UPDATE addresses
+        SET address_name = #{addressName},
+            recipient_name = #{recipientName},
+            recipient_phone = #{recipientPhone},
+            postal_code = #{postalCode},
+            address = #{address},
+            address_detail = #{addressDetail}
+        WHERE member_id = #{memberId}
+          AND address_id = #{addressId}
+    </update>
+
+    <update id="setDefaultForMember">
+        UPDATE addresses
+        SET is_default = (address_id = #{addressId})
+        WHERE member_id = #{memberId}
+    </update>
+
+    <select id="findMostRecentOtherForUpdate" resultType="com.theFit.domain.address.model.dto.Address">
+        SELECT <include refid="addressColumns"/>
+        FROM addresses
+        WHERE member_id = #{memberId}
+          AND address_id != #{addressId}
+        ORDER BY created_at DESC, address_id DESC
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <delete id="deleteByMemberAndAddressId">
+        DELETE FROM addresses
+        WHERE member_id = #{memberId}
+          AND address_id = #{addressId}
+    </delete>
+
+</mapper>

@@ -1133,6 +1133,261 @@ input:disabled {
         padding-left: 7px;
     }
 }
+
+.address-book {
+    display: grid;
+    gap: 18px;
+}
+.address-book-header,
+.address-card,
+.address-card-title,
+.address-card-actions,
+.address-modal-header,
+.address-modal-actions,
+.address-postal-row {
+    display: flex;
+    align-items: center;
+}
+.address-book-header,
+.address-card {
+    justify-content: space-between;
+    gap: 16px;
+}
+.address-book-header h2,
+.address-modal-header h2,
+.address-card-title h3 {
+    margin: 0;
+}
+.address-book-header .muted {
+    margin: 4px 0 0;
+}
+.address-list {
+    display: grid;
+    gap: 12px;
+}
+.address-card {
+    align-items: flex-start;
+    padding: 20px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-background);
+}
+.address-card-default {
+    border-color: #aaa;
+}
+.address-card-title {
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.address-default-badge {
+    padding: 2px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    font-size: 11px;
+}
+.address-recipient {
+    margin: 8px 0 4px;
+    color: var(--color-text-secondary);
+    font-size: 13px;
+}
+.address-recipient span {
+    padding: 0 5px;
+}
+.address-lines {
+    margin: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.7;
+}
+.address-postal-code {
+    margin-right: 5px;
+    color: var(--color-text-secondary);
+    font-size: 12px;
+}
+.address-card-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    flex-shrink: 0;
+}
+.address-card-actions .text-button {
+    padding: 2px 0;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.address-delete-button {
+    color: var(--error);
+}
+.address-list-loading,
+.address-notice,
+.address-list-error,
+.address-form-note,
+.address-postcode-error {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.address-notice {
+    margin: 0;
+    color: var(--success);
+}
+.address-list-error,
+.address-form-error,
+.address-postcode-error {
+    color: var(--error);
+}
+.address-list-error {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+.address-list-error .text-button,
+.address-postcode-error .text-button {
+    text-decoration: underline;
+}
+.address-empty-state {
+    padding: 48px 20px;
+}
+.address-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    overflow-y: auto;
+    background: rgb(0 0 0 / 48%);
+}
+.address-modal {
+    width: min(680px, 100%);
+    max-height: min(90vh, 900px);
+    overflow-y: auto;
+    padding: 24px;
+    background: var(--color-background);
+}
+.address-modal-header {
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+.address-modal-header .eyebrow {
+    margin-bottom: 5px;
+}
+.address-form {
+    display: grid;
+    gap: 15px;
+}
+.address-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+.address-form .field {
+    min-width: 0;
+    margin: 0;
+}
+.address-form .field input {
+    width: 100%;
+}
+.required-mark {
+    margin-left: 4px;
+    color: var(--color-text-muted);
+    font-size: 11px;
+}
+.address-field-error {
+    display: block;
+    margin-top: 4px;
+    color: var(--error);
+}
+.address-postal-row {
+    gap: 8px;
+}
+.address-postal-row input {
+    min-width: 0;
+    flex: 1;
+}
+.address-postal-row .btn {
+    flex-shrink: 0;
+    padding-inline: 12px;
+    white-space: nowrap;
+}
+.address-default-check {
+    margin: 0;
+}
+.address-form-note {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 13px;
+}
+.address-form-error {
+    margin: 0;
+}
+.address-modal-actions {
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 6px;
+}
+.address-postcode-wrap {
+    display: grid;
+    justify-items: end;
+    gap: 6px;
+    padding: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+.address-postcode-frame {
+    width: 100%;
+    min-height: 360px;
+    overflow: hidden;
+}
+.address-postcode-error {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 0;
+    font-size: 13px;
+}
+.address-postcode-error p {
+    margin: 0;
+}
+
+@media (max-width: 680px) {
+    .address-book-header {
+        align-items: flex-start;
+    }
+    .address-book-header .btn {
+        flex-shrink: 0;
+        padding-inline: 12px;
+    }
+    .address-card {
+        flex-direction: column;
+        padding: 16px;
+    }
+    .address-card-actions {
+        justify-content: flex-start;
+        width: 100%;
+        padding-top: 4px;
+        border-top: 1px solid var(--color-border);
+    }
+    .address-modal {
+        max-height: 94vh;
+        padding: 18px;
+    }
+    .address-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .address-postal-row {
+        align-items: stretch;
+        flex-wrap: wrap;
+    }
+    .address-postal-row input {
+        flex-basis: 100%;
+    }
+    .address-postal-row .btn {
+        width: 100%;
+    }
+    .address-postcode-frame {
+        min-height: 320px;
+    }
+}
 .detail-actions .btn {
     min-height: 48px;
 }
