@@ -7,6 +7,7 @@ import { api, isMock } from '../api/index.js';
 import { useShop } from '../store.js';
 import { getDefaultFreeOption, isOptionSoldOut, isProductSoldOut } from '../api/domain.js';
 import { createCartItemRequest } from '../api/cart-domain.js';
+import { beginCheckout } from '../api/order-domain.js';
 import HeartIcon from '../components/HeartIcon.vue';
 
 const s = useShop(),
@@ -181,6 +182,29 @@ async function addCart() {
         addingToCart.value = false;
     }
 }
+
+function buyNow() {
+    if (!canPurchase.value || !selectedProductOptionId.value || addingToCart.value) return;
+    if (!s.member) {
+        r.push({ path: '/login', query: { next: route.fullPath } });
+        return;
+    }
+
+    const { draft, resumed } = beginCheckout(s.member.memberId, {
+        orderType: 'DIRECT',
+        items: [{ productOptionId: Number(selectedProductOptionId.value), quantity: 1 }],
+    });
+    if (!draft) {
+        cartNoticeType.value = 'error';
+        cartNotice.value = '선택한 상품을 주문서로 전달하지 못했습니다.';
+        return;
+    }
+    cartNoticeType.value = resumed ? 'warning' : 'success';
+    cartNotice.value = resumed
+        ? '이전 주문 요청의 결과가 확인되지 않았습니다. 기존 주문서를 이어서 확인합니다.'
+        : '';
+    void r.push('/checkout');
+}
 </script>
 <template>
     <div v-if="loading" class="loading"><span class="spinner" /></div>
@@ -296,11 +320,13 @@ async function addCart() {
                         @click="addCart"
                     >
                         {{ addingToCart ? '담는 중...' : '장바구니 담기' }}</button><button
-                        class="btn"
-                        :aria-pressed="liked"
-                        :disabled="busy"
-                        @click="heart()"
+                        v-if="!isMock"
+                        class="btn btn-primary"
+                        :disabled="busy || addingToCart || !canPurchase"
+                        @click="buyNow"
                     >
+                        바로 구매</button
+                    ><button class="btn" :aria-pressed="liked" :disabled="busy" @click="heart()">
                         <HeartIcon :active="liked" />{{ liked ? '찜 해제' : '찜하기' }}</button
                     ><button class="btn btn-primary" :disabled="busy" @click="heart(true)">
                         피팅룸에서 보기

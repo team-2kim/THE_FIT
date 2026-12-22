@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { resolveCatalogActivation } from './catalog-navigation.js';
+import { isMock } from './api/index.js';
 
 const views = import.meta.glob('./views/*.vue');
 const view = (name) => views[`./views/${name}.vue`];
@@ -48,7 +49,16 @@ export const router = createRouter({
         },
         { path: '/fitting/closet', component: view('Closet'), meta: { auth: true } },
         { path: '/cart', component: view('Commerce'), meta: { auth: true } },
-        { path: '/checkout', component: view('Commerce'), meta: authenticatedPreview },
+        {
+            path: '/checkout',
+            component: isMock ? view('Commerce') : view('Checkout'),
+            meta: isMock ? authenticatedPreview : { auth: true },
+        },
+        {
+            path: '/payment/pending/:orderNumber',
+            component: view('PaymentPending'),
+            meta: { auth: true },
+        },
         { path: '/payment-processing', component: view('Commerce'), meta: authenticatedPreview },
         { path: '/payment-success', component: view('Commerce'), meta: authenticatedPreview },
         { path: '/payment-failure', component: view('Commerce'), meta: authenticatedPreview },

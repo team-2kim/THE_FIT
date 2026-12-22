@@ -5,6 +5,7 @@ import * as stylingReport from './styling-report.js';
 import * as fittingArchive from './fitting-archive.js';
 import * as cart from './cart.js';
 import * as address from './address.js';
+import * as order from './order.js';
 import { buildProductsPagePath } from '../catalog-pagination.js';
 
 export const isMock = import.meta.env?.VITE_USE_MOCK === 'true';
@@ -20,6 +21,7 @@ const real = {
     ...fittingArchive,
     ...cart,
     ...address,
+    ...order,
     // 인증
     signup: (data) =>
         request('/auth/signup', {

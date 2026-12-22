@@ -10,6 +10,7 @@ import {
     selectedCartQuantity,
     selectedCartTotal,
 } from '../api/cart-domain.js';
+import { beginCheckout } from '../api/order-domain.js';
 import { isMock } from '../api/index.js';
 import PageHead from '../components/PageHead.vue';
 const s = useShop(),
@@ -231,6 +232,31 @@ async function clearApiCart() {
     } finally {
         cartActionBusy.value = false;
     }
+}
+
+function beginApiCartCheckout() {
+    if (
+        cartActionBusy.value ||
+        pendingCartItemIds.value.length > 0 ||
+        s.cartLoading ||
+        selectedApiCartItems.value.length === 0
+    ) {
+        return;
+    }
+
+    const { draft, resumed } = beginCheckout(s.member?.memberId, {
+        orderType: 'CART',
+        cartItemIds: selectedApiCartItems.value.map((item) => Number(item.cartItemId)),
+    });
+    if (!draft) {
+        cartOperationError.value = '선택한 상품을 주문서로 전달하지 못했습니다.';
+        return;
+    }
+
+    cartOperationError.value = resumed
+        ? '이전 주문 요청의 결과가 확인되지 않았습니다. 기존 주문서를 이어서 확인합니다.'
+        : '';
+    void router.push('/checkout');
 }
 
 function quantity(line, delta) {
@@ -476,10 +502,19 @@ async function pay() {
                     <strong>{{ money(selectedApiTotal) }}</strong>
                 </div>
                 <p class="cart-summary-note">배송비는 주문 단계에서 확정됩니다.</p>
-                <button class="btn btn-primary btn-wide" type="button" disabled>
-                    {{ selectedApiCartItems.length ? '주문하기 (준비 중)' : '상품을 선택하세요' }}
+                <button
+                    class="btn btn-primary btn-wide"
+                    type="button"
+                    :disabled="
+                        selectedApiCartItems.length === 0 ||
+                        cartActionBusy ||
+                        pendingCartItemIds.length > 0 ||
+                        s.cartLoading
+                    "
+                    @click="beginApiCartCheckout"
+                >
+                    {{ selectedApiCartItems.length ? '주문서 작성' : '상품을 선택하세요' }}
                 </button>
-                <p class="cart-summary-note">주문 및 결제 기능은 아직 제공되지 않습니다.</p>
             </aside>
         </div>
     </section>

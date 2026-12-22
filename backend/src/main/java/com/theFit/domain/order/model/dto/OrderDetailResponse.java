@@ -1,0 +1,25 @@
+package com.theFit.domain.order.model.dto;
+
+import java.time.Instant;
+import java.util.List;
+
+public record OrderDetailResponse(
+        Long orderId,
+        String orderNumber,
+        OrderType orderType,
+        OrderStatus orderStatus,
+        List<OrderDetailItemResponse> items,
+        Integer totalProductAmount,
+        Integer shippingFee,
+        Integer totalAmount,
+        String recipientName,
+        String recipientPhone,
+        String postalCode,
+        String address,
+        String addressDetail,
+        String deliveryRequest,
+        Instant paymentExpiresAt,
+        Instant createdAt,
+        Instant paidAt
+) {
+}
