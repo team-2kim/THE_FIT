@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 import { api, isMock } from './api/index.js';
 
 import { getAccessToken, setAccessToken, clearAccessToken } from './api/token.js';
+import { clearCheckoutDraft } from './api/order-domain.js';
 
 const emptyCart = () => ({ items: [], itemCount: 0, totalQuantity: 0, totalPrice: 0 });
 
@@ -133,7 +134,10 @@ export const useShop = defineStore('shop', {
         async signIn(data, signup = false) {
             if (isMock) {
                 const member = await (signup ? api.signup(data) : api.login(data));
-                if (this.member?.memberId !== member.memberId) this.resetCart();
+                if (this.member?.memberId !== member.memberId) {
+                    this.resetCart();
+                    clearCheckoutDraft();
+                }
                 this.member = member;
             } else {
                 if (signup) {
@@ -145,7 +149,10 @@ export const useShop = defineStore('shop', {
                     password: data.password,
                 });
 
-                if (this.member?.memberId !== result.member?.memberId) this.resetCart();
+                if (this.member?.memberId !== result.member?.memberId) {
+                    this.resetCart();
+                    clearCheckoutDraft();
+                }
                 setAccessToken(result.accessToken);
 
                 this.member = result.member;
@@ -171,6 +178,7 @@ export const useShop = defineStore('shop', {
         },
 
         clear() {
+            clearCheckoutDraft();
             if (!isMock) {
                 clearAccessToken();
             }
