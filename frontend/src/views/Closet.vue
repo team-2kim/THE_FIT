@@ -6,6 +6,7 @@ import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
 import OutfitCartModal from '../components/OutfitCartModal.vue';
+import StylingReportModal from '../components/StylingReportModal.vue';
 const p = usePreview();
 const shop = useShop();
 const router = useRouter();
@@ -27,6 +28,7 @@ const imageRetries = ref({});
 const imageVersions = ref({});
 const deleteTarget = ref(null);
 const outfitCartTarget = ref(null);
+const reportTarget = ref(null);
 const deleting = ref(false);
 let controller;
 
@@ -141,6 +143,11 @@ async function refreshExpiredImage(fittingId) {
         [fittingId]: (imageVersions.value[fittingId] || 0) + 1,
     };
     await loadSavedPage(page.value);
+    if (String(reportTarget.value?.fittingId) === String(fittingId)) {
+        reportTarget.value = archiveItems.value.find(
+            (item) => String(item.fittingId) === String(fittingId),
+        );
+    }
 }
 
 function retryImage(fittingId) {
@@ -165,6 +172,16 @@ function viewCart() {
     void router.push('/cart');
 }
 
+function openReport(item) {
+    outfitCartTarget.value = null;
+    reportTarget.value = item;
+}
+
+function openOutfitCart(item) {
+    reportTarget.value = null;
+    outfitCartTarget.value = item;
+}
+
 onMounted(() => {
     if (!isMock) loadSavedPage(1);
 });
@@ -179,6 +196,8 @@ watch(
         imageVersions.value = {};
         busyIds.value = new Set();
         deleteTarget.value = null;
+        reportTarget.value = null;
+        outfitCartTarget.value = null;
         error.value = '';
         totalElements.value = 0;
         totalPages.value = 0;
@@ -333,9 +352,16 @@ onUnmounted(() => controller?.abort());
                                 class="btn btn-small btn-primary"
                                 type="button"
                                 :disabled="busyIds.has(item.fittingId)"
-                                @click="outfitCartTarget = item"
+                                @click="openOutfitCart(item)"
                             >
                                 착장 장바구니 담기
+                            </button>
+                            <button
+                                class="btn btn-small aa-archive-report-button"
+                                type="button"
+                                @click="openReport(item)"
+                            >
+                                AI 스타일링 리포트
                             </button>
                             <RouterLink
                                 class="btn btn-small"
@@ -400,6 +426,17 @@ onUnmounted(() => controller?.abort());
             :outfit-key="outfitCartTarget?.fittingId || ''"
             @close="outfitCartTarget = null"
             @view-cart="viewCart"
+        />
+        <StylingReportModal
+            :open="Boolean(reportTarget)"
+            :fitting-id="reportTarget?.fittingId"
+            :member-id="shop.member?.memberId"
+            :image-url="reportTarget?.resultImageUrl || ''"
+            :products="reportTarget?.products || []"
+            :mock="false"
+            @close="reportTarget = null"
+            @unauthorized="handleUnauthorized"
+            @image-error="refreshExpiredImage(reportTarget?.fittingId)"
         />
     </template>
 </template>
