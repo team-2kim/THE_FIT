@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     createOrder,
+    cancelOrder,
+    getOrderCancellation,
     getOrder,
     getOrderByRequestId,
     getOrderDelivery,
@@ -121,4 +123,40 @@ test('order history filters are encoded and delivery details use member API rout
     assert.equal(calls[0].url, '/api/orders?page=2&size=10&status=PAID&startDate=2026-12-01');
     assert.equal(calls[1].url, '/api/orders/TF-order%2F1/delivery');
     assert.ok(calls.every(({ options }) => options.headers.Authorization));
+});
+
+test('order cancellation accepts 200 and 202, and status lookup is authenticated', async () => {
+    setAccessToken('cancel-token');
+    const calls = [];
+    globalThis.fetch = async (url, options) => {
+        calls.push({ url, options });
+        const status = calls.length === 1 ? 202 : 200;
+        return new Response(
+            JSON.stringify({
+                success: true,
+                data: { orderStatus: 'CANCEL_PENDING', cancellationStatus: 'UNKNOWN' },
+            }),
+            { status },
+        );
+    };
+    const request = {
+        cancellationRequestId: 'a4a0d74c-0b8d-4a72-98f3-087b0686b584',
+        cancelReason: '단순 변심',
+    };
+
+    const submitted = await cancelOrder('TF-order/1', request);
+    const current = await getOrderCancellation('TF-order/1');
+
+    assert.equal(submitted.status, 202);
+    assert.equal(submitted.data.cancellationStatus, 'UNKNOWN');
+    assert.equal(current.orderStatus, 'CANCEL_PENDING');
+    assert.deepEqual(
+        calls.map(({ url, options }) => [url, options.method || 'GET']),
+        [
+            ['/api/orders/TF-order%2F1/cancel', 'POST'],
+            ['/api/orders/TF-order%2F1/cancellation', 'GET'],
+        ],
+    );
+    assert.equal(calls[0].options.headers.Authorization, 'Bearer cancel-token');
+    assert.deepEqual(JSON.parse(calls[0].options.body), request);
 });

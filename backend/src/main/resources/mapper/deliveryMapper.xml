@@ -7,9 +7,22 @@
         WHERE order_id = #{orderId}
     </select>
 
+    <select id="findByOrderIdForUpdate" resultType="com.theFit.domain.order.model.dto.Delivery">
+        SELECT delivery_id, order_id, delivery_status, carrier, tracking_number, shipped_at, delivered_at
+        FROM deliveries
+        WHERE order_id = #{orderId}
+        FOR UPDATE
+    </select>
+
     <insert id="insertPreparingIfAbsent">
         INSERT INTO deliveries (order_id, delivery_status)
         VALUES (#{orderId}, 'PREPARING')
         ON DUPLICATE KEY UPDATE delivery_id = delivery_id
     </insert>
+
+    <update id="markCanceled">
+        UPDATE deliveries
+        SET delivery_status = 'CANCELED'
+        WHERE order_id = #{orderId} AND delivery_status = 'PREPARING' AND shipped_at IS NULL
+    </update>
 </mapper>

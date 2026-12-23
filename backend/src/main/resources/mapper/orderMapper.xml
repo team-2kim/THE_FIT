@@ -355,9 +355,18 @@
                d.carrier,
                d.tracking_number,
                d.shipped_at,
-               d.delivered_at
+               d.delivered_at,
+               (SELECT pay.payment_status FROM payments pay WHERE pay.order_id = o.order_id
+                 ORDER BY pay.payment_id DESC LIMIT 1) AS payment_status,
+               oc.cancellation_status,
+               oc.cancel_amount,
+               oc.cancellation_reason AS cancel_reason,
+               oc.completed_at AS canceled_at
         FROM orders o
         LEFT JOIN deliveries d ON d.order_id = o.order_id
+        LEFT JOIN order_cancellations oc ON oc.order_cancellation_id = (
+            SELECT MAX(oc2.order_cancellation_id) FROM order_cancellations oc2 WHERE oc2.order_id = o.order_id
+        )
         WHERE o.member_id = #{memberId}
         <choose>
             <when test="orderStatus != null">
@@ -461,6 +470,26 @@
         SET order_status = 'PAYMENT_FAILED'
         WHERE order_id = #{orderId}
           AND order_status = 'PAYMENT_PROCESSING'
+    </update>
+
+    <update id="markCanceled">
+        UPDATE orders SET order_status = 'CANCELED'
+        WHERE order_id = #{orderId} AND order_status = 'PENDING_PAYMENT'
+    </update>
+
+    <update id="markCancelPending">
+        UPDATE orders SET order_status = 'CANCEL_PENDING'
+        WHERE order_id = #{orderId} AND order_status IN ('PAID', 'PREPARING')
+    </update>
+
+    <update id="completeCancelPending">
+        UPDATE orders SET order_status = 'CANCELED'
+        WHERE order_id = #{orderId} AND order_status = 'CANCEL_PENDING'
+    </update>
+
+    <update id="restoreOrderStatus">
+        UPDATE orders SET order_status = #{orderStatus}
+        WHERE order_id = #{orderId} AND order_status = 'CANCEL_PENDING'
     </update>
 
     <!-- 결제 뒤 수량이 달라졌거나 삭제·재등록된 장바구니 항목은 보존합니다. -->

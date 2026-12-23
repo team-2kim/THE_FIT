@@ -79,6 +79,10 @@ public final class OrderTestFixtures {
     }
 
     public void cleanup(Long memberId, Long productId) {
+        jdbcTemplate.update(
+                "DELETE oc FROM order_cancellations oc JOIN orders o ON o.order_id = oc.order_id " +
+                        "WHERE o.member_id = ?", memberId
+        );
         jdbcTemplate.update("DELETE d FROM deliveries d JOIN orders o ON o.order_id = d.order_id WHERE o.member_id = ?", memberId);
         jdbcTemplate.update(
                 "DELETE pay FROM payments pay JOIN orders o ON o.order_id = pay.order_id WHERE o.member_id = ?",
@@ -98,6 +102,10 @@ public final class OrderTestFixtures {
     }
 
     public void cleanupMembers(Long firstMemberId, Long secondMemberId, Long productId) {
+        jdbcTemplate.update(
+                "DELETE oc FROM order_cancellations oc JOIN orders o ON o.order_id = oc.order_id " +
+                        "WHERE o.member_id IN (?, ?)", firstMemberId, secondMemberId
+        );
         jdbcTemplate.update(
                 "DELETE d FROM deliveries d JOIN orders o ON o.order_id = d.order_id WHERE o.member_id IN (?, ?)",
                 firstMemberId, secondMemberId

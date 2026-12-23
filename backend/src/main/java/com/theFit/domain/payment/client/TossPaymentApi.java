@@ -20,6 +20,9 @@ public final class TossPaymentApi {
     static String maskedPath(URI uri) {
         String path = uri.getRawPath();
         if ("/v1/payments/confirm".equals(path)) return path;
+        if (path != null && path.startsWith("/v1/payments/") && path.endsWith("/cancel")) {
+            return "/v1/payments/{paymentKey}/cancel";
+        }
         if (path != null && path.startsWith("/v1/payments/orders/")) {
             return "/v1/payments/orders/{orderId}";
         }

@@ -8,5 +8,9 @@ import org.apache.ibatis.annotations.Param;
 public interface DeliveryDao {
     Delivery findByOrderId(@Param("orderId") Long orderId);
 
+    Delivery findByOrderIdForUpdate(@Param("orderId") Long orderId);
+
     int insertPreparingIfAbsent(@Param("orderId") Long orderId);
+
+    int markCanceled(@Param("orderId") Long orderId);
 }

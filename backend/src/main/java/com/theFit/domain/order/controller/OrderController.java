@@ -3,6 +3,8 @@ package com.theFit.domain.order.controller;
 import com.theFit.domain.order.model.dto.OrderCreateRequest;
 import com.theFit.domain.order.model.dto.OrderCreateResponse;
 import com.theFit.domain.order.model.dto.OrderCreateResult;
+import com.theFit.domain.order.model.dto.OrderCancelRequest;
+import com.theFit.domain.order.model.dto.OrderCancellationResponse;
 import com.theFit.domain.order.model.dto.OrderDetailResponse;
 import com.theFit.domain.order.model.dto.OrderDeliveryResponse;
 import com.theFit.domain.order.model.dto.OrderHistoryResponse;
@@ -10,6 +12,9 @@ import com.theFit.domain.order.model.dto.OrderPreviewRequest;
 import com.theFit.domain.order.model.dto.OrderPreviewResponse;
 import com.theFit.domain.order.model.dto.OrderStatusResponse;
 import com.theFit.domain.order.model.service.OrderService;
+import com.theFit.domain.order.model.service.OrderCancellationService;
+import com.theFit.domain.order.exception.OrderErrorCode;
+import com.theFit.domain.order.model.dto.CancellationStatus;
 import com.theFit.global.exception.BusinessException;
 import com.theFit.global.exception.CommonErrorCode;
 import com.theFit.global.response.ApiResponse;
@@ -52,6 +57,46 @@ public class OrderController {
     );
 
     private final OrderService orderService;
+    private final OrderCancellationService orderCancellationService;
+
+    @PostMapping("/{orderNumber}/cancel")
+    @Operation(summary = "주문 전체 취소", description = "배송 시작 전 본인 주문을 취소합니다. PENDING_PAYMENT는 토스 호출 없이 취소하고 옵션 재고를 복구합니다. PAID 주문은 결제 승인 금액 전액을 토스에 취소 요청하며 외부 결과가 불명확하면 CANCEL_PENDING 상태에서 대사합니다. 같은 UUID 재요청은 기존 결과를 반환하고 같은 UUID의 다른 사유는 409입니다.")
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true, content = @Content(mediaType = "application/json", examples = @ExampleObject(value = "{\"cancellationRequestId\":\"a4a0d74c-0b8d-4a72-98f3-087b0686b584\",\"cancelReason\":\"단순 변심\"}")))
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "미결제 취소 완료, 결제 취소 완료 또는 동일 요청 결과 재생"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "202", description = "토스 취소 결과 확인 중. 재고는 아직 복구하지 않습니다."),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "잘못된 UUID 또는 취소 사유"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "본인 주문이 아님 또는 주문 없음"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "취소 불가 상태, 배송 시작, 금액 불일치 또는 요청 UUID 충돌")
+    })
+    public ResponseEntity<ApiResponse<OrderCancellationResponse>> cancelOrder(
+            @AuthenticationPrincipal Long memberId,
+            @NotBlank @Size(max = 64) @PathVariable String orderNumber,
+            @Valid @RequestBody OrderCancelRequest request
+    ) {
+        OrderCancellationResponse response = orderCancellationService.cancel(memberId, orderNumber, request);
+        if (response.cancellationStatus() == CancellationStatus.FAILED) {
+            throw new BusinessException(OrderErrorCode.ORDER_CANCELLATION_NOT_ALLOWED);
+        }
+        HttpStatus status = response.cancellationStatus() == CancellationStatus.PROCESSING
+                || response.cancellationStatus() == CancellationStatus.UNKNOWN ? HttpStatus.ACCEPTED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(ApiResponse.success(response));
+    }
+
+    @GetMapping("/{orderNumber}/cancellation")
+    @Operation(summary = "주문 취소 상태 조회", description = "본인 주문의 최신 취소 요청 상태와 정제된 안내를 조회합니다. 결제 키와 내부 멱등키는 반환하지 않습니다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "최신 취소 상태"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "로그인 필요"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "본인 주문 또는 취소 요청 없음")
+    })
+    public ResponseEntity<ApiResponse<OrderCancellationResponse>> getCancellation(
+            @AuthenticationPrincipal Long memberId,
+            @NotBlank @Size(max = 64) @PathVariable String orderNumber
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(orderCancellationService.getCancellation(memberId, orderNumber)));
+    }
 
     @GetMapping
     @Operation(summary = "주문내역 목록 조회", description = "로그인 회원의 주문을 최신순으로 페이지 조회합니다. 기본 페이지 1, 크기 10(최대 50)이며 기본 목록에서는 결제 실패·만료 주문을 제외하고 status로 명시해 조회할 수 있습니다. status에는 주문 상태 또는 PREPARING/SHIPPING/DELIVERED 배송 상태를 전달합니다. startDate/endDate는 한국 시간 기준 날짜이며 양 끝 날짜를 포함합니다.")

@@ -35,3 +35,16 @@ export function getOrders(filters = {}) {
 export function getOrderDelivery(orderNumber) {
     return request(`${orderPath(orderNumber)}/delivery`);
 }
+
+export function cancelOrder(orderNumber, data) {
+    return request(`${orderPath(orderNumber)}/cancel`, {
+        method: 'POST',
+        body: data,
+        acceptedStatuses: [202],
+        includeStatus: true,
+    });
+}
+
+export function getOrderCancellation(orderNumber) {
+    return request(`${orderPath(orderNumber)}/cancellation`);
+}

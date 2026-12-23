@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AccountLayout from '../components/AccountLayout.vue';
 import PageHead from '../components/PageHead.vue';
+import OrderCancelModal from '../components/OrderCancelModal.vue';
 import { getOrder, getOrderDelivery, getOrders } from '../api/order.js';
 import {
     formatOrderDate,
@@ -12,6 +13,7 @@ import {
     paymentStatusLabel,
     maskPhone,
 } from '../api/order-history-domain.js';
+import { cancellationStatusLabel } from '../api/order-cancellation-domain.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -26,6 +28,8 @@ const status = ref('');
 const range = ref('3m');
 const startDate = ref('');
 const endDate = ref('');
+const cancelTarget = ref(null);
+const notice = ref('');
 let requestVersion = 0;
 
 const orderNumber = computed(() => route.params.orderNumber || '');
@@ -131,6 +135,20 @@ function retry() {
     void load();
 }
 
+function canCancel(order) {
+    return order?.cancelable === true;
+}
+
+function openCancellation(order) {
+    cancelTarget.value = order;
+}
+
+async function onCancellationUpdated(result) {
+    cancelTarget.value = null;
+    notice.value = `주문 ${result.orderNumber} 취소가 완료되었습니다.`;
+    await load();
+}
+
 function continuePayment(order) {
     if (
         order.orderStatus === 'PENDING_PAYMENT' &&
@@ -165,6 +183,7 @@ async function copyTrackingNumber() {
             <p>{{ error }}</p>
             <button class="btn" type="button" @click="retry">다시 시도</button>
         </div>
+        <p v-if="notice && !loading" class="oh-notice" role="status">{{ notice }}</p>
 
         <template v-else-if="orderNumber && detail">
             <button class="oh-back" type="button" @click="router.push('/mypage/orders')">
@@ -175,11 +194,30 @@ async function copyTrackingNumber() {
                     <p class="oh-eyebrow">ORDER</p>
                     <h2>{{ orderStatusLabel(detail.orderStatus, detail.deliveryStatus) }}</h2>
                 </div>
-                <div class="oh-order-number">
-                    <span>주문번호</span><strong>{{ detail.orderNumber }}</strong
-                    ><span>{{ formatOrderDate(detail.createdAt) }}</span>
+                <div class="oh-detail-actions">
+                    <button
+                        v-if="canCancel(detail)"
+                        class="btn"
+                        type="button"
+                        @click="openCancellation(detail)"
+                    >
+                        주문 취소
+                    </button>
+                    <div class="oh-order-number">
+                        <span>주문번호</span><strong>{{ detail.orderNumber }}</strong
+                        ><span>{{ formatOrderDate(detail.createdAt) }}</span>
+                    </div>
                 </div>
             </header>
+            <p v-if="detail.cancellationStatus" class="oh-cancel-status">
+                {{ cancellationStatusLabel(detail.cancellationStatus) }}
+                <span v-if="detail.cancelReason"> · {{ detail.cancelReason }}</span>
+                <span
+                    v-if="detail.cancellationStatus === 'COMPLETED' && detail.cancelAmount != null"
+                >
+                    · {{ formatOrderWon(detail.cancelAmount) }} 취소
+                </span>
+            </p>
             <section v-if="steps.length" class="oh-timeline" aria-label="배송 진행 단계">
                 <div
                     v-for="step in steps"
@@ -441,6 +479,14 @@ async function copyTrackingNumber() {
                             :to="`/mypage/orders/${encodeURIComponent(order.orderNumber)}`"
                             >배송 조회</RouterLink
                         >
+                        <button
+                            v-if="canCancel(order)"
+                            class="btn"
+                            type="button"
+                            @click="openCancellation(order)"
+                        >
+                            주문 취소
+                        </button>
                     </div>
                 </footer>
             </article>
@@ -454,5 +500,11 @@ async function copyTrackingNumber() {
                 </button>
             </nav>
         </template>
+        <OrderCancelModal
+            :show="Boolean(cancelTarget)"
+            :order="cancelTarget"
+            @close="cancelTarget = null"
+            @updated="onCancellationUpdated"
+        />
     </AccountLayout>
 </template>

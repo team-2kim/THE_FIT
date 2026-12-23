@@ -23,4 +23,9 @@ public class OrderHistoryRow {
     private LocalDateTime deliveredAt;
     private Integer itemCount;
     private Long totalQuantity;
+    private String paymentStatus;
+    private CancellationStatus cancellationStatus;
+    private Integer cancelAmount;
+    private String cancelReason;
+    private LocalDateTime canceledAt;
 }
