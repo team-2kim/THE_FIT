@@ -5,6 +5,7 @@ import { api, isMock } from '../api/index.js';
 import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
+import FittingLoadingVisual from '../components/FittingLoadingVisual.vue';
 
 const p = usePreview();
 const s = useShop();
@@ -149,86 +150,70 @@ const labels = {
 </script>
 <template>
     <template v-if="!isMock">
-        <PageHead
-            eyebrow="AI FITTING"
-            title="가상 피팅 처리 상태"
-            subtitle="서버 작업이 완료되면 결과 화면으로 이동합니다."
-        />
-        <div
-            v-if="['loading', 'pending', 'processing'].includes(state)"
-            class="empty-state"
-            role="status"
-        >
-            <span class="spinner" />
-            <h2>{{ state === 'pending' ? '요청 대기 중' : '가상 피팅을 처리하고 있어요' }}</h2>
-            <p>이 화면을 다시 열면 저장된 요청 상태부터 확인합니다.</p>
-        </div>
-        <div v-else-if="state === 'waiting'" class="empty-state">
-            <h2>처리가 예상보다 오래 걸리고 있습니다.</h2>
-            <p>요청 실패로 처리하지 않았습니다. 서버 상태를 다시 확인할 수 있습니다.</p>
-            <button class="btn btn-primary" @click="resume">상태 다시 확인</button>
-        </div>
-        <div v-else-if="state === 'failed'" class="empty-state">
-            <h2>가상 피팅을 완료하지 못했습니다.</h2>
-            <p>
-                {{ showError(latest?.errorCode) }}
-                <span v-if="latest?.errorCode">({{ latest.errorCode }})</span>
-            </p>
-            <button class="btn btn-primary" @click="retry">새 피팅 요청</button>
-        </div>
-        <div v-else-if="state === 'error'" class="empty-state">
-            <h2>상태를 확인하지 못했습니다.</h2>
-            <p>{{ failure }}</p>
-            <button class="btn btn-primary" @click="poll">다시 확인</button
-            ><RouterLink class="btn" to="/fitting">피팅룸</RouterLink>
-        </div>
-        <div v-else class="empty-state">
-            <h2>진행 중인 피팅이 없습니다.</h2>
-            <RouterLink class="btn btn-primary" to="/fitting">피팅룸으로 이동</RouterLink>
-        </div>
+        <FittingLoadingVisual v-if="['loading', 'pending', 'processing'].includes(state)" />
+        <template v-else>
+            <PageHead
+                eyebrow="AI FITTING"
+                title="가상 피팅 처리 상태"
+                subtitle="서버 작업이 완료되면 결과 화면으로 이동합니다."
+            />
+            <div v-if="state === 'waiting'" class="empty-state">
+                <h2>처리가 예상보다 오래 걸리고 있습니다.</h2>
+                <p>요청 실패로 처리하지 않았습니다. 서버 상태를 다시 확인할 수 있습니다.</p>
+                <button class="btn btn-primary" @click="resume">상태 다시 확인</button>
+            </div>
+            <div v-else-if="state === 'failed'" class="empty-state">
+                <h2>가상 피팅을 완료하지 못했습니다.</h2>
+                <p>
+                    {{ showError(latest?.errorCode) }}
+                    <span v-if="latest?.errorCode">({{ latest.errorCode }})</span>
+                </p>
+                <button class="btn btn-primary" @click="retry">새 피팅 요청</button>
+            </div>
+            <div v-else-if="state === 'error'" class="empty-state">
+                <h2>상태를 확인하지 못했습니다.</h2>
+                <p>{{ failure }}</p>
+                <button class="btn btn-primary" @click="poll">다시 확인</button
+                ><RouterLink class="btn" to="/fitting">피팅룸</RouterLink>
+            </div>
+            <div v-else class="empty-state">
+                <h2>진행 중인 피팅이 없습니다.</h2>
+                <RouterLink class="btn btn-primary" to="/fitting">피팅룸으로 이동</RouterLink>
+            </div>
+        </template>
     </template>
     <template v-else>
-        <PageHead
-            eyebrow="AI FITTING"
-            title="새로운 스타일을 입혀보는 중"
-            subtitle="개발용 Mock 상태를 확인합니다. 실제 AI 호출은 하지 않습니다."
-        />
-        <div v-if="state === 'processing' && job" class="aa-processing-layout">
-            <div class="aa-processing-image">
-                <img :src="job.originalUrl" alt="원본 사진" />
-                <div class="aa-processing-overlay">
-                    <span class="spinner" /><strong>가상 착용 이미지를 준비하고 있어요</strong
-                    ><span>MOCK PROCESSING</span>
+        <template v-if="state === 'processing' && job">
+            <FittingLoadingVisual mock />
+            <div class="fitting-loading-cancel">
+                <button class="btn" @click="backMock">Mock 피팅 취소</button>
+            </div>
+        </template>
+        <template v-else>
+            <PageHead
+                eyebrow="AI FITTING"
+                title="새로운 스타일을 입혀보는 중"
+                subtitle="개발용 Mock 상태를 확인합니다. 실제 AI 호출은 하지 않습니다."
+            />
+            <div class="empty-state">
+                <h2>{{ labels[state] }}</h2>
+                <p>실제 오류나 이용량이 아닌 화면 상태 테스트입니다.</p>
+                <div class="button-row">
+                    <button
+                        v-if="['failure', 'timeout', 'partial'].includes(state)"
+                        class="btn btn-primary"
+                        @click="startMock(true)"
+                    >
+                        다시 시도</button
+                    ><button
+                        v-if="state === 'partial' && job"
+                        class="btn"
+                        @click="finishMock(job.items.slice(0, 1))"
+                    >
+                        샘플 일부 결과 보기</button
+                    ><button class="btn" @click="backMock">피팅룸으로</button>
                 </div>
             </div>
-            <section class="aa-processing-detail">
-                <h2>Creating your fit.</h2>
-                <ol class="aa-task-list">
-                    <li class="is-done">01 · 원본 사진 및 상품 확인</li>
-                    <li class="is-active">02 · 샘플 이미지 생성 상태</li>
-                    <li>03 · 결과 화면 구성</li>
-                </ol>
-                <button class="btn" @click="backMock">취소하고 피팅룸으로</button>
-            </section>
-        </div>
-        <div v-else class="empty-state">
-            <h2>{{ labels[state] }}</h2>
-            <p>실제 오류나 이용량이 아닌 화면 상태 테스트입니다.</p>
-            <div class="button-row">
-                <button
-                    v-if="['failure', 'timeout', 'partial'].includes(state)"
-                    class="btn btn-primary"
-                    @click="startMock(true)"
-                >
-                    다시 시도</button
-                ><button
-                    v-if="state === 'partial' && job"
-                    class="btn"
-                    @click="finishMock(job.items.slice(0, 1))"
-                >
-                    샘플 일부 결과 보기</button
-                ><button class="btn" @click="backMock">피팅룸으로</button>
-            </div>
-        </div>
+        </template>
     </template>
 </template>

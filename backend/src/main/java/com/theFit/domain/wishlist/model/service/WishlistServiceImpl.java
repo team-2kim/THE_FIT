@@ -65,4 +65,10 @@ public class WishlistServiceImpl implements WishlistService {
 
         wishlistDao.deleteWishlist(memberId, productId);
     }
+
+    @Override
+    @Transactional
+    public void removeAllWishlists(Long memberId) {
+        wishlistDao.deleteAllWishlists(memberId);
+    }
 }

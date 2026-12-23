@@ -245,6 +245,8 @@ async function changePassword() {
             <div class="aa-my-links">
                 <RouterLink to="/wishlist"> 찜 상품 → </RouterLink>
 
+                <RouterLink to="/mypage/closet"> 착장 보관함 → </RouterLink>
+
                 <RouterLink v-if="isMock" to="/fitting"> 피팅룸 → </RouterLink>
 
                 <RouterLink to="/mypage/edit"> 회원정보 수정 → </RouterLink>

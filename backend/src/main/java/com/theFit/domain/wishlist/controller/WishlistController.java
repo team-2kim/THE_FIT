@@ -67,4 +67,20 @@ public class WishlistController {
 
         return ResponseEntity.ok(ApiResponse.ok());
     }
+
+    @Operation(
+            summary = "찜 전체 해제",
+            description = "JWT 인증 회원의 찜 상품을 모두 해제합니다. 다른 회원의 찜 목록은 변경하지 않으며, 빈 목록에 반복 요청해도 안전합니다."
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "찜 전체 해제 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "미인증 또는 유효하지 않은 JWT")
+    })
+    @DeleteMapping
+    public ResponseEntity<ApiResponse<Void>> removeAllWishlists(
+            @AuthenticationPrincipal Long memberId
+    ) {
+        wishlistService.removeAllWishlists(memberId);
+        return ResponseEntity.ok(ApiResponse.ok());
+    }
 }

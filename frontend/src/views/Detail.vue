@@ -7,6 +7,10 @@ import { api, isMock } from '../api/index.js';
 import { useShop } from '../store.js';
 import { getDefaultFreeOption, isOptionSoldOut, isProductSoldOut } from '../api/domain.js';
 import { createCartItemRequest } from '../api/cart-domain.js';
+import {
+    getProductDetailAttributes,
+    normalizeOptionalProductText,
+} from '../api/product-detail-domain.js';
 import { beginCheckout } from '../api/order-domain.js';
 import HeartIcon from '../components/HeartIcon.vue';
 
@@ -25,6 +29,8 @@ let requestVersion = 0;
 
 const liked = computed(() => s.wishlist.some((x) => x.productId === p.value?.productId));
 const productOptions = computed(() => (Array.isArray(p.value?.options) ? p.value.options : []));
+const productDescription = computed(() => normalizeOptionalProductText(p.value?.description));
+const detailAttributes = computed(() => getProductDetailAttributes(p.value));
 const selectedOption = computed(
     () =>
         productOptions.value.find(
@@ -225,19 +231,13 @@ function buyNow() {
                 </p>
                 <h1>{{ p.productName }}</h1>
                 <p class="detail-price">{{ p.price.toLocaleString() }}원</p>
-                <p class="detail-description">{{ p.description }}</p>
-                <dl class="attribute-list">
-                    <div
-                        v-for="[label, k] in [
-                            ['핏', 'fit'],
-                            ['기장', 'length'],
-                            ['넥라인', 'neckline'],
-                            ['소재', 'material'],
-                        ]"
-                        :key="k"
-                    >
-                        <dt>{{ label }}</dt>
-                        <dd>{{ p[k] ?? '정보 없음' }}</dd>
+                <p v-if="productDescription" class="detail-description">
+                    {{ productDescription }}
+                </p>
+                <dl v-if="detailAttributes.length" class="attribute-list">
+                    <div v-for="attribute in detailAttributes" :key="attribute.key">
+                        <dt>{{ attribute.label }}</dt>
+                        <dd>{{ attribute.value }}</dd>
                     </div>
                 </dl>
 

@@ -61,4 +61,12 @@
 
     </delete>
 
+    <!-- 로그인 회원의 찜 전체 해제. 복합 기본키 앞 컬럼 member_id로 대상 회원만 삭제 -->
+    <delete id="deleteAllWishlists">
+
+        DELETE FROM wishlists
+        WHERE member_id = #{memberId}
+
+    </delete>
+
 </mapper>

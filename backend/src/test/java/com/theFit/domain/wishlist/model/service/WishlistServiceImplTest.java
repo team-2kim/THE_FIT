@@ -132,6 +132,16 @@ class WishlistServiceImplTest {
     }
 
     @Test
+    @DisplayName("찜 전체 해제는 인증 회원 ID로 단일 DAO 삭제를 호출")
+    void removeAllWishlistsUsesOnlyMemberScopedDelete() {
+        service.removeAllWishlists(42L);
+
+        verify(wishlistDao).deleteAllWishlists(42L);
+        verifyNoMoreInteractions(wishlistDao);
+        verifyNoInteractions(productImageService);
+    }
+
+    @Test
     @DisplayName("판매 중인 상품 찜 등록 성공")
     void addWishlistSuccess() {
 

@@ -553,8 +553,9 @@ onBeforeUnmount(() => {
                         <h2>배송지</h2>
                         <button
                             v-if="addresses.length && !isRetry"
-                            class="text-button"
+                            class="text-button checkout-address-toggle"
                             type="button"
+                            :aria-expanded="addressPickerOpen"
                             @click="addressPickerOpen = !addressPickerOpen"
                         >
                             {{ addressPickerOpen ? '닫기' : '배송지 변경' }}
