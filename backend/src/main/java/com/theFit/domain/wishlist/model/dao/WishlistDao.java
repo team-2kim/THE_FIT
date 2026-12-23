@@ -27,4 +27,8 @@ public interface WishlistDao {
             @Param("memberId") Long memberId,
             @Param("productId") Long productId
     );
+
+    int deleteAllWishlists(
+            @Param("memberId") Long memberId
+    );
 }

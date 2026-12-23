@@ -11,4 +11,6 @@ public interface WishlistService {
     void addWishlist(Long memberId, Long productId);
 
     void removeWishlist(Long memberId, Long productId);
+
+    void removeAllWishlists(Long memberId);
 }
