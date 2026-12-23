@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fittingSelectionError, toggleFittingProduct } from '../src/api/fitting-domain.js';
+import {
+    fittingSelectionError,
+    toggleFittingProduct,
+    updateFittingProductSelection,
+} from '../src/api/fitting-domain.js';
 
 const categories = [
     { categoryId: 1, categoryCode: 'T_SHIRT' },
@@ -30,11 +34,26 @@ test('원피스는 아우터 및 신발과 조합할 수 있다', () => {
     );
 });
 
-test('같은 의류 분류 중복 및 원피스 상하의 조합을 거부한다', () => {
-    assert.equal(
-        fittingSelectionError([product(1, 1), product(2, 1)], categories),
-        'DUPLICATE_CATEGORY',
+test('같은 착용 부위 상품을 새 상품으로 바꾸고 다른 선택은 유지한다', () => {
+    const selected = [product(1, 1), product(2, 2), product(3, 3)];
+    const replacement = updateFittingProductSelection(selected, product(4, 1), categories);
+    assert.deepEqual(
+        replacement.selected.map((item) => item.productId),
+        [4, 2, 3],
     );
+    assert.equal(replacement.replacedProduct.productId, 1);
+    assert.deepEqual(
+        toggleFittingProduct([product(1, 1), product(2, 2)], product(3, 2), categories).map(
+            (item) => item.productId,
+        ),
+        [1, 3],
+    );
+});
+
+test('같은 상품을 다시 선택하면 해제하고 원피스 조합 제한은 유지한다', () => {
+    const same = updateFittingProductSelection([product(1, 1)], product(1, 1), categories);
+    assert.deepEqual(same.selected, []);
+    assert.equal(same.toggledOff, true);
     assert.equal(
         fittingSelectionError([product(1, 4), product(2, 1)], categories),
         'DRESS_CONFLICT',

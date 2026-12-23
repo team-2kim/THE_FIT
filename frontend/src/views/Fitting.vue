@@ -3,9 +3,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHead from '../components/PageHead.vue';
 import ProductCard from '../components/ProductCard.vue';
+import ToastNotice from '../components/ToastNotice.vue';
 import { api, isMock } from '../api/index.js';
-import { selectItem } from '../api/preview-domain.js';
-import { toggleFittingProduct } from '../api/fitting-domain.js';
+import { garmentCategoryFor, updateFittingProductSelection } from '../api/fitting-domain.js';
 import { getPhotoSample } from '../api/photo-domain.js';
 import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
@@ -21,6 +21,8 @@ const pane = ref('photo');
 const search = ref('');
 const category = ref('');
 const selectedIds = ref([]);
+const replacementToast = ref('');
+const toastKey = ref(0);
 const selected = computed(() =>
     selectedIds.value.map((id) => s.wishlist.find((p) => p.productId === id)).filter(Boolean),
 );
@@ -61,14 +63,22 @@ watch(
 
 function select(product) {
     error.value = '';
+    replacementToast.value = '';
     try {
-        if (isMock) {
-            const next = selectItem(selected.value, product);
-            selectedIds.value = next.map((item) => item.productId);
-        } else {
-            selectedIds.value = toggleFittingProduct(selected.value, product, s.categories).map(
-                (item) => item.productId,
-            );
+        const result = updateFittingProductSelection(selected.value, product, s.categories);
+        selectedIds.value = result.selected.map((item) => item.productId);
+        if (result.replacedProduct) {
+            const categoryName =
+                {
+                    TOP: '상의',
+                    BOTTOM: '하의',
+                    OUTER: '아우터',
+                    DRESS: '원피스',
+                    SHOES: '신발',
+                }[garmentCategoryFor(result.replacedProduct, s.categories)] || '상품';
+            const particle = categoryName === '신발' ? '을' : '를';
+            replacementToast.value = `기존 ${categoryName}${particle} 새로운 상품으로 교체했어요.`;
+            toastKey.value++;
         }
     } catch (e) {
         error.value = selectionMessages[e.message] || e.message;
@@ -258,4 +268,10 @@ async function run() {
             </div>
         </section>
     </div>
+    <ToastNotice
+        v-if="replacementToast"
+        :key="toastKey"
+        :message="replacementToast"
+        :duration="2500"
+    />
 </template>

@@ -44,12 +44,31 @@ export function fittingSelectionError(products, categories) {
     return null;
 }
 
-export function toggleFittingProduct(selected, product, categories) {
-    if (selected.some((item) => item.productId === product.productId)) {
-        return selected.filter((item) => item.productId !== product.productId);
+export function updateFittingProductSelection(selected, product, categories) {
+    const selectedIndex = selected.findIndex(
+        (item) => String(item.productId) === String(product.productId),
+    );
+    if (selectedIndex >= 0) {
+        return {
+            selected: selected.filter((_, index) => index !== selectedIndex),
+            replacedProduct: null,
+            toggledOff: true,
+        };
     }
-    const next = [...selected, product];
+
+    const garmentCategory = garmentCategoryFor(product, categories);
+    const replacementIndex = selected.findIndex(
+        (item) => garmentCategoryFor(item, categories) === garmentCategory,
+    );
+    const replacedProduct = replacementIndex >= 0 ? selected[replacementIndex] : null;
+    const next = [...selected];
+    if (replacementIndex >= 0) next[replacementIndex] = product;
+    else next.push(product);
     const error = fittingSelectionError(next, categories);
     if (error) throw new Error(error);
-    return next;
+    return { selected: next, replacedProduct, toggledOff: false };
+}
+
+export function toggleFittingProduct(selected, product, categories) {
+    return updateFittingProductSelection(selected, product, categories).selected;
 }
