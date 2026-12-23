@@ -207,9 +207,15 @@ onBeforeUnmount(() => {
 
                 <form class="address-form" @submit.prevent="save">
                     <div class="address-form-grid">
-                        <label class="field">
-                            배송지명 <span class="required-mark">필수</span>
+                        <div class="field address-form-field">
+                            <div class="address-form-label-row">
+                                <label class="address-form-label" for="address-name"
+                                    >배송지명</label
+                                >
+                                <span class="required-mark">필수</span>
+                            </div>
                             <input
+                                id="address-name"
                                 ref="firstInput"
                                 v-model="form.addressName"
                                 maxlength="50"
@@ -223,10 +229,16 @@ onBeforeUnmount(() => {
                                 role="alert"
                                 >{{ errors.addressName }}</small
                             >
-                        </label>
-                        <label class="field">
-                            수령인 이름 <span class="required-mark">필수</span>
+                        </div>
+                        <div class="field address-form-field">
+                            <div class="address-form-label-row">
+                                <label class="address-form-label" for="address-recipient-name"
+                                    >수령인 이름</label
+                                >
+                                <span class="required-mark">필수</span>
+                            </div>
                             <input
+                                id="address-recipient-name"
                                 v-model="form.recipientName"
                                 maxlength="50"
                                 autocomplete="name"
@@ -238,10 +250,16 @@ onBeforeUnmount(() => {
                                 role="alert"
                                 >{{ errors.recipientName }}</small
                             >
-                        </label>
-                        <label class="field">
-                            연락처 <span class="required-mark">필수</span>
+                        </div>
+                        <div class="field address-form-field">
+                            <div class="address-form-label-row">
+                                <label class="address-form-label" for="address-recipient-phone"
+                                    >연락처</label
+                                >
+                                <span class="required-mark">필수</span>
+                            </div>
                             <input
+                                id="address-recipient-phone"
                                 :value="form.recipientPhone"
                                 type="tel"
                                 inputmode="tel"
@@ -261,11 +279,14 @@ onBeforeUnmount(() => {
                                 role="alert"
                                 >{{ errors.recipientPhone }}</small
                             >
-                        </label>
-                        <div class="field address-postal-field">
-                            <label for="address-postal-code"
-                                >우편번호 <span class="required-mark">필수</span></label
-                            >
+                        </div>
+                        <div class="field address-form-field address-postal-field">
+                            <div class="address-form-label-row">
+                                <label class="address-form-label" for="address-postal-code"
+                                    >우편번호</label
+                                >
+                                <span class="required-mark">필수</span>
+                            </div>
                             <div class="address-postal-row">
                                 <input
                                     id="address-postal-code"
@@ -293,9 +314,13 @@ onBeforeUnmount(() => {
                         </div>
                     </div>
 
-                    <label class="field">
-                        기본 주소 <span class="required-mark">필수</span>
+                    <div class="field address-form-field">
+                        <div class="address-form-label-row">
+                            <label class="address-form-label" for="address-line">기본 주소</label>
+                            <span class="required-mark">필수</span>
+                        </div>
                         <input
+                            id="address-line"
                             v-model="form.address"
                             maxlength="255"
                             autocomplete="street-address"
@@ -304,10 +329,16 @@ onBeforeUnmount(() => {
                         <small v-if="errors.address" class="address-field-error" role="alert">{{
                             errors.address
                         }}</small>
-                    </label>
-                    <label class="field">
-                        상세 주소 <span class="muted small">선택</span>
+                    </div>
+                    <div class="field address-form-field">
+                        <div class="address-form-label-row">
+                            <label class="address-form-label" for="address-line-detail"
+                                >상세 주소</label
+                            >
+                            <span class="required-mark">선택</span>
+                        </div>
                         <input
+                            id="address-line-detail"
                             ref="detailInput"
                             v-model="form.addressDetail"
                             maxlength="255"
@@ -321,7 +352,7 @@ onBeforeUnmount(() => {
                             role="alert"
                             >{{ errors.addressDetail }}</small
                         >
-                    </label>
+                    </div>
 
                     <p v-if="isFirst" class="address-form-note">
                         첫 배송지는 자동으로 기본 배송지로 등록됩니다.

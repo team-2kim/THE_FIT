@@ -20,12 +20,12 @@ defineOptions({ name: 'Catalog' });
 const s = useShop();
 const route = useRoute();
 const router = useRouter();
-const q = ref('');
 const sentinel = ref(null);
 const catalogCategories = computed(() =>
     getCatalogCategories(s.categories, route.query.categoryId),
 );
 const filters = computed(() => getCatalogFilters(route.query));
+const searchTerm = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''));
 const filterKey = computed(() => getCatalogFilterKey(filters.value));
 const pagination = createCatalogPagination(api.productsPage, CATALOG_PAGE_SIZE);
 const state = pagination.state;
@@ -48,7 +48,6 @@ watch(
     catalogFilterKey,
     (key) => {
         if (key === null) return;
-        q.value = filters.value.q;
         if (hasInitializedCatalog && getCatalogFilterKey(state.filters) === key) return;
         filterResetVersion += 1;
         hasInitializedCatalog = true;
@@ -154,8 +153,12 @@ function set(key, value) {
 <template>
     <PageHead
         eyebrow="SHOP"
-        title="All products"
-        subtitle="나에게 어울리는 아이템을 발견해 보세요."
+        :title="searchTerm ? '검색 결과' : 'All products'"
+        :subtitle="
+            searchTerm
+                ? `‘${searchTerm}’ 검색 결과입니다.`
+                : '나에게 어울리는 아이템을 발견해 보세요.'
+        "
     />
     <div class="catalog-tools">
         <div v-if="catalogCategories.subcategories.length" class="tabs">
@@ -181,15 +184,6 @@ function set(key, value) {
             >{{ state.totalElements }} ITEMS</span
         >
     </div>
-    <form class="catalog-search-row" @submit.prevent="set('q', q)">
-        <div class="catalog-inline-search">
-            <input v-model="q" placeholder="상품명 검색" aria-label="상품명 검색" /><button
-                class="text-button"
-            >
-                검색
-            </button>
-        </div>
-    </form>
     <div class="catalog-filter-row">
         <div class="tabs">
             <button

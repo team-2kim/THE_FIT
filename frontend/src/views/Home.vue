@@ -34,17 +34,6 @@ const steps = [
                 </div>
             </aside>
         </section>
-        <div class="home-category-bar">
-            <span class="category-label">EXPLORE THE EDIT</span
-            ><RouterLink class="tab active" to="/products">전체</RouterLink
-            ><RouterLink
-                v-for="c in s.categories"
-                :key="c.categoryId"
-                class="tab"
-                :to="{ path: '/products', query: { categoryId: c.categoryId } }"
-                >{{ c.categoryName }}</RouterLink
-            >
-        </div>
         <section class="section">
             <div class="section-head">
                 <div>
