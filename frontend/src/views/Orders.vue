@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AccountLayout from '../components/AccountLayout.vue';
+import ActionModal from '../components/ActionModal.vue';
 import PageHead from '../components/PageHead.vue';
 import OrderCancelModal from '../components/OrderCancelModal.vue';
 import { getOrder, getOrderDelivery, getOrders } from '../api/order.js';
@@ -29,7 +30,7 @@ const range = ref('3m');
 const startDate = ref('');
 const endDate = ref('');
 const cancelTarget = ref(null);
-const notice = ref('');
+const cancellationCompleted = ref(false);
 let requestVersion = 0;
 
 const orderNumber = computed(() => route.params.orderNumber || '');
@@ -143,10 +144,18 @@ function openCancellation(order) {
     cancelTarget.value = order;
 }
 
-async function onCancellationUpdated(result) {
+function onCancellationUpdated() {
     cancelTarget.value = null;
-    notice.value = `주문 ${result.orderNumber} 취소가 완료되었습니다.`;
-    await load();
+    cancellationCompleted.value = true;
+}
+
+async function closeCancellationCompletion() {
+    cancellationCompleted.value = false;
+    if (orderNumber.value) {
+        await router.push('/mypage/orders');
+    } else {
+        await load();
+    }
 }
 
 function continuePayment(order) {
@@ -183,7 +192,6 @@ async function copyTrackingNumber() {
             <p>{{ error }}</p>
             <button class="btn" type="button" @click="retry">다시 시도</button>
         </div>
-        <p v-if="notice && !loading" class="oh-notice" role="status">{{ notice }}</p>
 
         <template v-else-if="orderNumber && detail">
             <button class="oh-back" type="button" @click="router.push('/mypage/orders')">
@@ -505,6 +513,15 @@ async function copyTrackingNumber() {
             :order="cancelTarget"
             @close="cancelTarget = null"
             @updated="onCancellationUpdated"
+        />
+        <ActionModal
+            :open="cancellationCompleted"
+            title="주문이 취소되었습니다"
+            description="주문 내역에서 취소된 주문을 확인할 수 있습니다."
+            variant="success"
+            :show-cancel="false"
+            @confirm="closeCancellationCompletion"
+            @close="closeCancellationCompletion"
         />
     </AccountLayout>
 </template>
