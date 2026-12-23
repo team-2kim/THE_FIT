@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { cancelOrder, getOrderCancellation } from '../api/order.js';
 import {
     CANCELLATION_REASONS,
@@ -20,8 +20,14 @@ const checking = ref(false);
 const message = ref('');
 const result = ref(null);
 const requestId = ref('');
+const dialog = ref(null);
+const dialogTitle = ref(null);
 let pollTimer = null;
 let pollInFlight = false;
+let previousActiveElement = null;
+let previousBodyOverflow = '';
+let scrollLocked = false;
+let dialogGeneration = 0;
 
 const reason = computed(() =>
     selectedReason.value === '기타' ? otherReason.value.trim() : selectedReason.value,
@@ -35,21 +41,34 @@ const cancelAmount = computed(() => (unpaid.value ? 0 : Number(props.order?.tota
 
 watch(
     () => props.show,
-    (open) => {
+    async (open) => {
+        const generation = ++dialogGeneration;
         if (!open) {
             stopPolling();
+            restoreDialogState();
             return;
         }
+        previousActiveElement = document.activeElement;
+        previousBodyOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        scrollLocked = true;
+        window.addEventListener('keydown', onKeydown);
         selectedReason.value = '단순 변심';
         otherReason.value = '';
         message.value = '';
         result.value = null;
         requestId.value = '';
+        await nextTick();
+        if (props.show && generation === dialogGeneration) dialogTitle.value?.focus();
         void refreshExisting();
     },
+    { flush: 'post' },
 );
 
-onBeforeUnmount(stopPolling);
+onBeforeUnmount(() => {
+    stopPolling();
+    restoreDialogState();
+});
 
 function close() {
     if (submitting.value) return;
@@ -146,79 +165,146 @@ function stopPolling() {
 }
 
 function onKeydown(event) {
-    if (event.key === 'Escape') close();
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+        return;
+    }
+    if (event.key !== 'Tab' || !dialog.value) return;
+
+    const focusable = [
+        ...dialog.value.querySelectorAll(
+            'button:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+    ].filter((element) => element.getClientRects().length > 0);
+    if (!focusable.length) {
+        event.preventDefault();
+        dialogTitle.value?.focus();
+        return;
+    }
+
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (
+        event.shiftKey &&
+        (document.activeElement === first || !dialog.value.contains(document.activeElement))
+    ) {
+        event.preventDefault();
+        last.focus();
+    } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || !dialog.value.contains(document.activeElement))
+    ) {
+        event.preventDefault();
+        first.focus();
+    }
+}
+
+function restoreDialogState() {
+    dialogGeneration += 1;
+    window.removeEventListener('keydown', onKeydown);
+    if (!scrollLocked) return;
+    document.body.style.overflow = previousBodyOverflow;
+    scrollLocked = false;
+    if (previousActiveElement && document.contains(previousActiveElement)) {
+        previousActiveElement.focus?.();
+    }
+    previousActiveElement = null;
 }
 </script>
 
 <template>
-    <div v-if="show" class="oc-backdrop" @click.self="close" @keydown="onKeydown">
-        <section class="oc-modal" role="dialog" aria-modal="true" aria-labelledby="oc-title">
-            <button class="oc-close" type="button" aria-label="닫기" @click="close">×</button>
-            <p class="oc-eyebrow">ORDER CANCELLATION</p>
-            <h2 id="oc-title">주문을 취소하시겠어요?</h2>
-            <p class="oc-copy">{{ cancellationReasonMessage(order) }}</p>
-
-            <div class="oc-order">
-                <strong>{{ order?.orderNumber }}</strong>
-                <article v-for="(item, index) in (order?.items || []).slice(0, 3)" :key="index">
-                    <div class="oc-image">
-                        <img v-if="item.imageUrl" :src="item.imageUrl" :alt="item.productName" />
-                        <span v-else>THE FIT</span>
-                    </div>
-                    <div class="oc-item-info">
-                        <span>{{ item.productName }}</span>
-                        <small>{{ item.size }} · {{ item.quantity }}개</small>
-                    </div>
-                </article>
-                <p v-if="order?.items?.length > 3" class="oc-copy">
-                    외 {{ order.items.length - 3 }}개 상품
-                </p>
-            </div>
-
-            <label class="oc-label" for="oc-reason">취소 사유</label>
-            <select
-                id="oc-reason"
-                v-model="selectedReason"
-                :disabled="result?.cancellationStatus && result.cancellationStatus !== 'FAILED'"
+    <Teleport to="body">
+        <div v-if="show" class="oc-backdrop" @click.self="close">
+            <section
+                ref="dialog"
+                class="oc-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="oc-title"
+                aria-describedby="oc-description"
+                tabindex="-1"
             >
-                <option v-for="option in CANCELLATION_REASONS" :key="option" :value="option">
-                    {{ option }}
-                </option>
-            </select>
-            <textarea
-                v-if="selectedReason === '기타'"
-                v-model="otherReason"
-                maxlength="200"
-                rows="3"
-                placeholder="취소 사유를 입력해 주세요."
-                aria-label="기타 취소 사유"
-            />
-            <small v-if="selectedReason === '기타'" class="oc-count"
-                >{{ otherReason.length }}/200</small
-            >
-
-            <div class="oc-amount">
-                <span>{{ unpaid ? '취소 금액' : '취소 예정 금액' }}</span>
-                <strong>{{ formatOrderWon(cancelAmount) }}</strong>
-            </div>
-            <p class="oc-warning">주문 취소 후에는 되돌릴 수 없습니다.</p>
-            <p v-if="message" class="oc-message" role="status">{{ message }}</p>
-
-            <div class="oc-actions">
-                <button class="btn" type="button" :disabled="submitting" @click="close">
-                    돌아가기
-                </button>
                 <button
-                    class="btn btn-primary"
+                    class="oc-close"
                     type="button"
-                    :disabled="
-                        !reasonValid || Boolean(result && result.cancellationStatus !== 'FAILED')
-                    "
-                    @click="submit"
+                    aria-label="닫기"
+                    :disabled="submitting"
+                    @click="close"
                 >
-                    {{ submitting ? '요청 중' : checking ? '확인 중' : '주문 취소 확정' }}
+                    ×
                 </button>
-            </div>
-        </section>
-    </div>
+                <p class="oc-eyebrow">ORDER CANCELLATION</p>
+                <h2 ref="dialogTitle" id="oc-title" tabindex="-1">주문을 취소하시겠어요?</h2>
+                <p id="oc-description" class="oc-copy">{{ cancellationReasonMessage(order) }}</p>
+
+                <div class="oc-order">
+                    <strong>{{ order?.orderNumber }}</strong>
+                    <article v-for="(item, index) in (order?.items || []).slice(0, 3)" :key="index">
+                        <div class="oc-image">
+                            <img
+                                v-if="item.imageUrl"
+                                :src="item.imageUrl"
+                                :alt="item.productName"
+                            />
+                            <span v-else>THE FIT</span>
+                        </div>
+                        <div class="oc-item-info">
+                            <span>{{ item.productName }}</span>
+                            <small>{{ item.size }} · {{ item.quantity }}개</small>
+                        </div>
+                    </article>
+                    <p v-if="order?.items?.length > 3" class="oc-copy">
+                        외 {{ order.items.length - 3 }}개 상품
+                    </p>
+                </div>
+
+                <label class="oc-label" for="oc-reason">취소 사유</label>
+                <select
+                    id="oc-reason"
+                    v-model="selectedReason"
+                    :disabled="result?.cancellationStatus && result.cancellationStatus !== 'FAILED'"
+                >
+                    <option v-for="option in CANCELLATION_REASONS" :key="option" :value="option">
+                        {{ option }}
+                    </option>
+                </select>
+                <textarea
+                    v-if="selectedReason === '기타'"
+                    v-model="otherReason"
+                    maxlength="200"
+                    rows="3"
+                    placeholder="취소 사유를 입력해 주세요."
+                    aria-label="기타 취소 사유"
+                />
+                <small v-if="selectedReason === '기타'" class="oc-count"
+                    >{{ otherReason.length }}/200</small
+                >
+
+                <div class="oc-amount">
+                    <span>{{ unpaid ? '취소 금액' : '취소 예정 금액' }}</span>
+                    <strong>{{ formatOrderWon(cancelAmount) }}</strong>
+                </div>
+                <p class="oc-warning">주문 취소 후에는 되돌릴 수 없습니다.</p>
+                <p v-if="message" class="oc-message" role="status">{{ message }}</p>
+
+                <div class="oc-actions">
+                    <button class="btn" type="button" :disabled="submitting" @click="close">
+                        돌아가기
+                    </button>
+                    <button
+                        class="btn btn-primary"
+                        type="button"
+                        :disabled="
+                            !reasonValid ||
+                            Boolean(result && result.cancellationStatus !== 'FAILED')
+                        "
+                        @click="submit"
+                    >
+                        {{ submitting ? '요청 중' : checking ? '확인 중' : '주문 취소 확정' }}
+                    </button>
+                </div>
+            </section>
+        </div>
+    </Teleport>
 </template>
