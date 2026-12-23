@@ -23,6 +23,10 @@ const category = ref('');
 const selectedIds = ref([]);
 const replacementToast = ref('');
 const toastKey = ref(0);
+const primaryCategories = computed(() => s.categories.filter((c) => !c.parentCategoryId));
+const categoryParents = computed(
+    () => new Map(s.categories.map((c) => [c.categoryId, c.parentCategoryId])),
+);
 const selected = computed(() =>
     selectedIds.value.map((id) => s.wishlist.find((p) => p.productId === id)).filter(Boolean),
 );
@@ -30,7 +34,8 @@ const items = computed(() =>
     s.wishlist.filter(
         (p) =>
             p.status === 'ON_SALE' &&
-            (!category.value || p.categoryId === Number(category.value)) &&
+            (!category.value ||
+                (categoryParents.value.get(p.categoryId) ?? p.categoryId) === category.value) &&
             p.productName.includes(search.value),
     ),
 );
@@ -179,7 +184,7 @@ async function run() {
                     전체
                 </button>
                 <button
-                    v-for="c in s.categories"
+                    v-for="c in primaryCategories"
                     :key="c.categoryId"
                     class="tab"
                     :class="{ active: category === c.categoryId }"
