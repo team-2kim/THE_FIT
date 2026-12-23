@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { useShop } from './store.js';
 import { isMock } from './api/index.js';
 import HeartIcon from './components/HeartIcon.vue';
+import BackToTop from './components/BackToTop.vue';
 const s = useShop(),
     router = useRouter(),
     route = useRoute();
@@ -86,6 +87,20 @@ async function logout() {
                 >
             </div>
         </div>
+        <div v-if="s.member" class="container header-mobile-fitting">
+            <RouterLink class="nav-fitting" to="/fitting">
+                <svg class="nav-fitting-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none">
+                    <path
+                        d="M12 9.5V8.1a1.8 1.8 0 1 0-1.8-1.8M12 9.5l8 4.5a1.8 1.8 0 0 1-.9 3.4H4.9a1.8 1.8 0 0 1-.9-3.4l8-4.5Z"
+                        stroke="currentColor"
+                        stroke-width="1.5"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+                </svg>
+                <span>FITTING ROOM</span>
+            </RouterLink>
+        </div>
         <div class="nav-border">
             <nav class="container main-nav">
                 <RouterLink class="nav-link" to="/products">전체 상품</RouterLink
@@ -96,7 +111,21 @@ async function logout() {
                     :to="{ path: '/products', query: { categoryId: c.categoryId } }"
                     >{{ c.categoryName }}</RouterLink
                 ><RouterLink v-if="s.member" class="nav-fitting" to="/fitting"
-                    >✧ FITTING ROOM</RouterLink
+                    ><svg
+                        class="nav-fitting-icon"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                        fill="none"
+                    >
+                        <path
+                            d="M12 9.5V8.1a1.8 1.8 0 1 0-1.8-1.8M12 9.5l8 4.5a1.8 1.8 0 0 1-.9 3.4H4.9a1.8 1.8 0 0 1-.9-3.4l8-4.5Z"
+                            stroke="currentColor"
+                            stroke-width="1.5"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        />
+                    </svg>
+                    <span>FITTING ROOM</span></RouterLink
                 ><RouterLink
                     v-if="isMock && s.member?.role === 'ADMIN'"
                     class="nav-admin"
@@ -145,4 +174,5 @@ async function logout() {
             <p class="footer-note">SSAFY PROJECT · MVP 1</p>
         </div>
     </footer>
+    <BackToTop v-if="!isPaymentFlow" />
 </template>

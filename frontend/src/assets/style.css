@@ -235,10 +235,37 @@ input:disabled {
 .nav-fitting {
     margin-left: auto;
     display: flex;
-    gap: 8px;
     align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 38px;
+    padding: 8px 14px;
+    border: 1px solid #202020;
+    border-radius: var(--radius-sm);
+    background: #202020;
+    color: #fff;
     font-weight: 600;
     font-size: 13px;
+    letter-spacing: 0.045em;
+    transition:
+        background-color 180ms ease,
+        border-color 180ms ease,
+        color 180ms ease;
+}
+.nav-fitting:hover {
+    border-color: #dedede;
+    background: #fff;
+    color: #202020;
+}
+.nav-fitting:active {
+    background: #eee;
+}
+.nav-fitting-icon {
+    width: 20px;
+    height: 20px;
+}
+.header-mobile-fitting {
+    display: none;
 }
 .nav-admin {
     font-size: 12px;
@@ -885,19 +912,6 @@ input:disabled {
     color: #666;
     margin: 0;
     line-height: 1.7;
-}
-.home-category-bar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-top: 24px;
-    flex-wrap: wrap;
-}
-.home-category-bar .category-label {
-    margin-right: 12px;
-    font-size: 11px;
-    letter-spacing: 1.4px;
-    color: #666;
 }
 .home-story {
     display: grid;
@@ -2278,8 +2292,7 @@ body:has(#app.payment-flow-app) {
 .address-card-title,
 .address-card-actions,
 .address-modal-header,
-.address-modal-actions,
-.address-postal-row {
+.address-modal-actions {
     display: flex;
     align-items: center;
 }
@@ -2408,40 +2421,72 @@ body:has(#app.payment-flow-app) {
 }
 .address-form {
     display: grid;
-    gap: 15px;
+    gap: 12px;
 }
 .address-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
+    align-items: start;
+    gap: 12px 14px;
 }
-.address-form .field {
+.address-form .address-form-field {
+    display: grid;
+    align-content: start;
+    gap: 6px;
     min-width: 0;
     margin: 0;
 }
-.address-form .field input {
+.address-form-label-row {
+    display: flex;
+    min-height: 19px;
+    align-items: center;
+    gap: 6px;
+}
+.address-form-label {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+.address-form .address-form-field > input {
     width: 100%;
+    height: 46px;
+    min-height: 46px;
 }
 .required-mark {
-    margin-left: 4px;
+    flex-shrink: 0;
     color: var(--color-text-muted);
     font-size: 11px;
+    font-weight: 400;
+    line-height: 1.45;
 }
 .address-field-error {
     display: block;
-    margin-top: 4px;
+    margin: 0;
+    line-height: 1.45;
     color: var(--error);
 }
 .address-postal-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 128px;
+    align-items: stretch;
     gap: 8px;
 }
 .address-postal-row input {
     min-width: 0;
-    flex: 1;
+    height: 46px;
+    min-height: 46px;
 }
 .address-postal-row .btn {
-    flex-shrink: 0;
-    padding-inline: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+    height: 46px;
+    min-height: 46px;
+    line-height: 1.45;
+    padding-inline: 8px;
+    font-size: 13px;
     white-space: nowrap;
 }
 .address-default-check {
@@ -2508,16 +2553,11 @@ body:has(#app.payment-flow-app) {
     }
     .address-form-grid {
         grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
     }
     .address-postal-row {
-        align-items: stretch;
-        flex-wrap: wrap;
-    }
-    .address-postal-row input {
-        flex-basis: 100%;
-    }
-    .address-postal-row .btn {
-        width: 100%;
+        grid-template-columns: minmax(0, 1fr) 120px;
+        gap: 8px;
     }
     .address-postcode-frame {
         min-height: 320px;
@@ -3573,7 +3613,27 @@ dialog::backdrop {
     }
     .nav-fitting {
         margin-left: 0;
-        padding-right: 8px;
+        min-height: 36px;
+        padding: 7px 10px;
+        gap: 7px;
+        font-size: 11px;
+    }
+    .nav-fitting-icon {
+        width: 18px;
+        height: 18px;
+    }
+    .main-nav > .nav-fitting {
+        display: none;
+    }
+    .header-mobile-fitting {
+        display: flex;
+        justify-content: flex-start;
+        padding-bottom: 12px;
+    }
+    .header-mobile-fitting .nav-fitting {
+        min-height: 38px;
+        padding: 8px 12px;
+        font-size: 12px;
     }
     .nav-admin {
         padding-left: 12px;
@@ -3842,16 +3902,6 @@ dialog::backdrop {
     .section-head .link-arrow {
         font-size: 11px;
         gap: 8px;
-    }
-    .home-category-bar {
-        gap: 8px;
-    }
-    .home-category-bar .category-label {
-        display: none;
-    }
-    .home-category-bar .tab {
-        font-size: 11px;
-        padding: 7px 13px;
     }
     .catalog-tools {
         align-items: flex-start;
@@ -7559,10 +7609,6 @@ textarea {
 .hero-step p {
     font-size: 12px;
 }
-.home-category-bar {
-    margin-top: 28px;
-    gap: 12px;
-}
 .home-story {
     margin-top: 60px;
     background: #f4f3f1;
@@ -7589,11 +7635,6 @@ textarea {
 .catalog-tools .tab,
 .catalog-categories .tab {
     flex-shrink: 0;
-}
-.catalog-search-row {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 22px;
 }
 .catalog-inline-search {
     display: flex;
@@ -7992,20 +8033,6 @@ textarea {
         font-size: 8px;
         letter-spacing: 0.7px;
     }
-    .home-category-bar {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        gap: 8px;
-        max-width: 100%;
-        padding-bottom: 5px;
-    }
-    .home-category-bar .category-label {
-        display: none;
-    }
-    .home-category-bar .tab {
-        font-size: 12px;
-        flex-shrink: 0;
-    }
     .home-story h2 {
         font-size: 35px;
     }
@@ -8023,16 +8050,6 @@ textarea {
     }
     .catalog-tools .result-count {
         font-size: 11px;
-    }
-    .catalog-search-row {
-        gap: 8px;
-    }
-    .catalog-inline-search {
-        padding: 8px 12px;
-        min-height: 44px;
-    }
-    .catalog-inline-search input {
-        font-size: 13px;
     }
     .mobile-filter-trigger {
         display: inline-flex;
@@ -8304,10 +8321,6 @@ textarea {
     .catalog-inline-search > .icon {
         display: none;
     }
-    .catalog-search-row .mobile-filter-trigger {
-        padding: 8px 10px;
-        font-size: 11px;
-    }
     .review-controls select {
         max-width: 93px;
     }
@@ -8353,14 +8366,12 @@ textarea {
         object-position: 25% center;
     }
     .main-nav,
-    .home-category-bar,
     .catalog-tools .tabs,
     .catalog-categories,
     .fitting-panel .tabs {
         scrollbar-width: none;
     }
     .main-nav::-webkit-scrollbar,
-    .home-category-bar::-webkit-scrollbar,
     .catalog-tools .tabs::-webkit-scrollbar,
     .catalog-categories::-webkit-scrollbar,
     .fitting-panel .tabs::-webkit-scrollbar {
@@ -8409,6 +8420,72 @@ figure.hero-photo {
     align-items: center;
     gap: 6px;
     white-space: nowrap;
+}
+
+.back-to-top {
+    position: fixed;
+    right: clamp(16px, 2.5vw, 32px);
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+    display: grid;
+    width: 48px;
+    height: 48px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #dedede;
+    border-radius: 50%;
+    background: #fff;
+    color: #202020;
+    transition:
+        background-color 180ms ease,
+        border-color 180ms ease,
+        color 180ms ease,
+        transform 180ms ease;
+}
+.back-to-top svg {
+    width: 21px;
+    height: 21px;
+}
+.back-to-top:hover {
+    border-color: #202020;
+    background: #202020;
+    color: #fff;
+    transform: translateY(-2px);
+}
+.back-to-top:active {
+    transform: translateY(0);
+}
+.back-to-top-enter-active,
+.back-to-top-leave-active {
+    transition:
+        opacity 160ms ease,
+        transform 160ms ease;
+}
+.back-to-top-enter-from,
+.back-to-top-leave-to {
+    opacity: 0;
+    transform: translateY(8px);
+}
+
+@media (max-width: 680px) {
+    .back-to-top {
+        right: 16px;
+        bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+        width: 44px;
+        height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+    .nav-fitting,
+    .back-to-top,
+    .back-to-top-enter-active,
+    .back-to-top-leave-active {
+        transition: none;
+    }
 }
 .header-account .cart-count {
     display: inline-flex;
