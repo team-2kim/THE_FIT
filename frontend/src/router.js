@@ -28,6 +28,7 @@ export const router = createRouter({
         { path: '/mypage', component: view('Account'), meta: { auth: true } },
         { path: '/mypage/edit', component: view('Account'), meta: { auth: true } },
         { path: '/mypage/addresses', component: view('Addresses'), meta: { auth: true } },
+        { path: '/mypage/closet', component: view('MypageCloset'), meta: { auth: true } },
         {
             path: '/mypage/orders',
             component: isMock ? view('Commerce') : view('Orders'),

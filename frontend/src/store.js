@@ -345,6 +345,34 @@ export const useShop = defineStore('shop', {
             }
         },
 
+        async clearWishlist() {
+            const memberId = this.member?.memberId;
+            if (memberId == null) throw new Error('로그인이 필요합니다.');
+
+            try {
+                await api.clearWishlist();
+                if (this.member?.memberId === memberId) this.wishlist = [];
+                return { recovered: false };
+            } catch (error) {
+                if (error.status === 401) {
+                    this.clear();
+                    throw error;
+                }
+
+                // DELETE 응답이 유실됐을 수 있으므로 서버 목록을 확인한 뒤에만 성공으로 처리합니다.
+                try {
+                    const currentWishlist = await api.wishlist();
+                    if (this.member?.memberId !== memberId) throw error;
+                    this.wishlist = currentWishlist;
+                    if (currentWishlist.length === 0) return { recovered: true };
+                } catch (refreshError) {
+                    if (refreshError.status === 401) this.clear();
+                    throw error;
+                }
+                throw error;
+            }
+        },
+
         async refreshProducts() {
             this.products = await api.products();
         },

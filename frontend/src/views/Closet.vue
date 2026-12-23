@@ -1,14 +1,16 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { api, isMock } from '../api/index.js';
 import { usePreview } from '../previewStore.js';
 import { useShop } from '../store.js';
 import PageHead from '../components/PageHead.vue';
 import OutfitCartModal from '../components/OutfitCartModal.vue';
 import StylingReportModal from '../components/StylingReportModal.vue';
+defineProps({ embedded: { type: Boolean, default: false } });
 const p = usePreview();
 const shop = useShop();
+const route = useRoute();
 const router = useRouter();
 const onlySaved = ref(false);
 const compare = ref([]);
@@ -47,7 +49,7 @@ function setBusy(id, busy) {
 async function handleUnauthorized(apiError) {
     if (apiError.status !== 401) return false;
     shop.clear();
-    await router.replace({ path: '/login', query: { next: '/fitting/closet' } });
+    await router.replace({ path: '/login', query: { next: route.fullPath } });
     return true;
 }
 
@@ -210,6 +212,7 @@ onUnmounted(() => controller?.abort());
 <template>
     <template v-if="isMock">
         <PageHead
+            v-if="!embedded"
             eyebrow="PERSONAL WARDROBE"
             title="My outfits."
             subtitle="후속 MVP · 현재 세션에서만 보관되는 샘플 코디"
@@ -268,10 +271,15 @@ onUnmounted(() => controller?.abort());
                 </div>
             </article>
         </div>
-        <div v-if="!results.length" class="empty-state">피팅 결과가 없습니다.</div>
+        <div v-if="!results.length" class="empty-state">
+            <h2>아직 저장한 착장이 없어요.</h2>
+            <p>가상피팅으로 나만의 스타일을 완성해 보세요.</p>
+            <RouterLink class="btn btn-primary" to="/fitting">피팅룸으로 이동</RouterLink>
+        </div>
     </template>
     <template v-else>
         <PageHead
+            v-if="!embedded"
             eyebrow="PERSONAL WARDROBE"
             title="My outfits."
             subtitle="저장한 가상 피팅 결과와 스타일링 리포트를 확인하세요."
@@ -289,9 +297,9 @@ onUnmounted(() => controller?.abort());
             <button class="btn" @click="loadSavedPage(page)">다시 불러오기</button>
         </div>
         <div v-else-if="!archiveItems.length" class="empty-state">
-            <h2>저장한 코디가 없습니다.</h2>
-            <p>피팅 결과에서 코디를 저장하면 이곳에서 다시 볼 수 있습니다.</p>
-            <RouterLink class="btn btn-primary" to="/fitting">피팅하러 가기</RouterLink>
+            <h2>아직 저장한 착장이 없어요.</h2>
+            <p>가상피팅으로 나만의 스타일을 완성해 보세요.</p>
+            <RouterLink class="btn btn-primary" to="/fitting">피팅룸으로 이동</RouterLink>
         </div>
         <template v-else>
             <p v-if="error" class="notice error" role="alert">{{ error }}</p>

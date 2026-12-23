@@ -106,6 +106,8 @@ const real = {
     // 찜
     wishlist: () => request('/wishlists'),
 
+    clearWishlist: () => request('/wishlists', { method: 'DELETE' }),
+
     setWishlist: (id, on) =>
         request(`/wishlists/${id}`, {
             method: on ? 'PUT' : 'DELETE',

@@ -278,6 +278,11 @@ export const mock = {
         save();
         return this.wishlist();
     },
+    async clearWishlist() {
+        const m = auth();
+        db.wishlists[m.memberId] = [];
+        save();
+    },
     async profile() {
         return clone(db.profiles[auth().memberId] || null);
     },
